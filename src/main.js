@@ -1,5 +1,6 @@
 import { World } from './view.js';
 import { RaceSim } from './sim.js';
+import { stickInput } from './stick.js';
 import { Sounds } from './sounds.js';
 import { paths } from './icons.js';
 import * as G from './career.js';
@@ -378,8 +379,16 @@ const statrow = (list) =>
   `<div class="statsrow">${list.map(([k, v]) => `<div><b>${v}</b><small>${k}</small></div>`).join('')}</div>`;
 const info = (ico, title, text) =>
   `<div class="note">${svg(ico, 23)}<div><strong>${title}</strong><p>${text}</p></div></div>`;
-const ctrl = () =>
-  `<div class="instruction">${[
+const touchScreen = matchMedia('(pointer: coarse)');
+const ctrl = () => {
+  if (touchScreen.matches) return `<div class="instruction">
+    <div class="row"><b>Drag left or right</b><span>Steer</span></div>
+    <div class="row"><b>Slide up</b><span>Urge forward</span></div>
+    <div class="row"><b>Slide down</b><span>Ease & recover</span></div>
+    <div class="row"><b>Release</b><span>Cruise</span></div>
+    <div class="row"><b>Tap Burst</b><span>Boost × 3</span></div>
+  </div><p>Start anywhere in the lower left. Drag diagonally to steer and change pace together.</p>`;
+  return `<div class="instruction">${[
     ['W', '↑', 'Urge forward'],
     ['S', '↓', 'Ease & recover'],
     ['A D', '← →', 'Steer'],
@@ -403,6 +412,7 @@ const ctrl = () =>
         }</div><span>${b}</span></div>`,
     )
     .join('')}</div>`;
+};
 const advice = (x) =>
   ({
     Leader: 'Fast from the gate. Get clear before the first turn.',
@@ -454,7 +464,7 @@ function notes() {
     'about',
     'Riding guide',
     'Heirloom Downs',
-    `<div class="split"><div class="pad">${ctrl()}<p style="margin-top:18px">On touchscreens, hold the arrows and tap the burst button. Your horse gallops automatically.</p></div>
+    `<div class="split"><div class="pad">${ctrl()}<p style="margin-top:18px">Your horse gallops automatically. Use the top right buttons to change camera or pause.</p></div>
  <div class="notes">${info('Flag', 'Win the Gold Cup', 'Qualify with three podiums, including one graded podium on the same horse. Enter the final in week 24.') + info('Wind', 'Use the slipstream', 'Ride 4–12 m behind another runner. Move to a clear lane before you pass. The inside rail saves ground on turns.') + info('Zap', 'Pace the run', 'Urge early in sprints. In longer events, conserve energy for the final 600–750 m. Ease off if your horse tires.')}</div></div>
  ${cap('Plan the season')}<div class="notes">
  ${info('CalendarDays', 'One week per start, drill, rest or pairing', 'A year has 24 weeks. Every two weeks brings a featured meeting. Win the Meadow Cup, Orchard Classic and Copper Crown with one horse in weeks 6, 12 and 18 of one year to earn 6,000 coins and a hereditary finishing kick.')}
@@ -1065,7 +1075,7 @@ function entry() {
     c.title,
     c.venue + ' • ' + c.distance + ' m • ' + c.going,
     `<div class="split"><div><table><tr><th>Gate</th><th>Runner</th><th>Style</th><th>OVR</th></tr>${runners.map((a) => `<tr class="${a.player ? 'you' : ''}"><td>${bib(a)}</td><td>${a.name}</td><td>${a.style}</td><td>${mean(a)}</td></tr>`).join('')}</table></div>
- <div class="stack"><div class="pad">${ctrl()}</div><p><b class="gold">You’re in gate ${r.number}.</b> Your horse runs automatically. ${c.distance <= 1000 ? 'Hold W to urge from the gate.' : 'Save your energy for the last 650 m.'} Tap Space for a burst, then wait six seconds for the next.</p><p class="fine">${advice(x)} Touch controls are on the race screen.</p></div></div>`,
+ <div class="stack"><div class="pad">${ctrl()}</div><p><b class="gold">You’re in gate ${r.number}.</b> Your horse runs automatically. ${c.distance <= 1000 ? (touchScreen.matches ? 'Slide up to urge from the gate.' : 'Hold W to urge from the gate.') : 'Save your energy for the last 650 m.'} Wait six seconds between bursts.</p><p class="fine">${advice(x)}</p></div></div>`,
     {
       size: 'wide',
       back: c.hosted ? 'shop.3' : 'courses',
@@ -1089,15 +1099,41 @@ const input = {},
     ArrowDown: 'down',
     Space: 'burst',
   };
-let tapped = false;
+let tapped = false,
+  stick = null;
+
+function moveStick(e) {
+  if (!stick || stick.id !== e.pointerId) return;
+  const dx = e.clientX - stick.x,
+    dy = e.clientY - stick.y,
+    scale = stick.radius / Math.max(stick.radius, Math.hypot(dx, dy));
+  stick.knob.style.transform = `translate(${dx * scale}px, ${dy * scale}px)`;
+  stick.input = stickInput(dx, dy, stick.radius);
+  refreshKeys();
+}
+
+function releaseStick() {
+  if (!stick) return;
+  stick.base.style.removeProperty('left');
+  stick.base.style.removeProperty('top');
+  stick.knob.style.removeProperty('transform');
+  stick = null;
+  refreshKeys();
+}
+
+window.addEventListener('resize', releaseStick);
+document.addEventListener('pointermove', moveStick);
+
 function resetKeys() {
   held.clear();
   touch.clear();
+  releaseStick();
   tapped = false;
   refreshKeys();
 }
 function refreshKeys() {
   for (let k of ['left', 'right', 'up', 'down', 'burst']) input[k] = false;
+  if (stick) Object.assign(input, stick.input);
   for (let k of held) input[codes[k]] = true;
   for (let k of touch.values()) input[k] = true;
   if (mode === 'race')
@@ -1113,10 +1149,11 @@ function controls() {
  <div class="racebar"><div id="progress"><i></i></div><div class="sprintflag">${flag}</div><div id="remaining"></div></div>
  <div class="racetools">${ic('cam', 'Camera', 'Change camera (C)', 'viewbtn')}${ic('pause', 'Pause', 'Pause (Esc)', 'viewbtn')}</div>
  <div class="ticker"><div id="bigcount"></div><div id="hint"></div></div>
+ <div class="stickzone"><div class="stickbase"><i></i></div></div>
  <div class="racedash"><div class="dpad">${arrow('left', 'ArrowLeft', 'Steer left', 'A')}${arrow('right', 'ArrowRight', 'Steer right', 'D')}</div>
  <div class="instrument"><div class="speed"><strong id="kmh">0</strong><span class="cap">km/h</span></div>
  <div class="gauges"><div class="between"><span class="cap" id="pace">Cruise</span><b id="power"></b></div><div class="energy"><i></i></div><div class="between"><div class="charges"><i></i><i></i><i></i></div><span id="charging">Burst ready</span></div></div></div>
- <div class="dpad accel">${arrow('down', 'ArrowDown', 'Ease off', 'S')}${arrow('up', 'ArrowUp', 'Urge forward', 'W')}<button class="ride spark" data-ride="burst" aria-label="Burst">${svg('Zap', 21)}<b>Burst <span>· Space</span></b></button></div></div>`;
+ <div class="dpad accel">${arrow('down', 'ArrowDown', 'Ease off', 'S')}${arrow('up', 'ArrowUp', 'Urge forward', 'W')}<button class="ride spark" data-ride="burst" aria-label="Burst">${svg('Zap', 21)}<b>Burst <span>· Space</span></b><span class="burstlights charges"><i></i><i></i><i></i></span></button></div></div>`;
 }
 function start() {
   const x = h(),
@@ -1295,8 +1332,8 @@ function hud(A) {
     else if (clock < 5)
       sub =
         c.distance <= 1000
-          ? matchMedia('(pointer:coarse)').matches
-            ? 'Hold ↑ to urge · Tap Burst'
+          ? touchScreen.matches
+            ? 'Slide up to urge · Tap Burst'
             : 'Hold ↑ to urge · Space to burst'
           : 'Settle in · Save energy for the finish';
     else if (dist > 180 && p.turn > 0.5 && p.lane > 2) sub = 'Save ground on the inside';
@@ -1337,7 +1374,9 @@ function hud(A) {
     : p.cooldown > 0
       ? 'Ready in ' + p.cooldown.toFixed(1) + ' s'
       : 'Burst ready';
-  document.querySelectorAll('.charges i').forEach((e, i) => e.classList.toggle('lit', i < p.bursts));
+  document.querySelectorAll('.charges').forEach((row) => {
+    row.querySelectorAll('i').forEach((e, i) => e.classList.toggle('lit', i < p.bursts));
+  });
   $('.spark').classList.toggle('spent', !p.bursts || p.cooldown > 0);
 }
 
@@ -1576,8 +1615,28 @@ document.addEventListener('keyup', (e) => {
   if (held.delete(e.code)) refreshKeys();
 });
 document.addEventListener('pointerdown', (e) => {
-  let t = e.target.closest('[data-ride]');
-  if (!t || mode !== 'race' || page) return;
+  if (mode !== 'race' || page) return;
+  const zone = e.target.closest('.stickzone');
+  if (zone && !stick) {
+    e.preventDefault();
+    zone.setPointerCapture(e.pointerId);
+    const base = zone.firstElementChild,
+      bounds = zone.getBoundingClientRect();
+    base.style.left = e.clientX - bounds.left + 'px';
+    base.style.top = e.clientY - bounds.top + 'px';
+    stick = {
+      id: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      radius: base.offsetWidth * 0.36,
+      base,
+      knob: base.firstElementChild,
+    };
+    moveStick(e);
+    return;
+  }
+  const t = e.target.closest('[data-ride]');
+  if (!t) return;
   e.preventDefault();
   t.setPointerCapture(e.pointerId);
   touch.set(e.pointerId, t.dataset.ride);
@@ -1586,6 +1645,7 @@ document.addEventListener('pointerdown', (e) => {
 });
 for (const k of ['pointercancel', 'lostpointercapture', 'pointerup'])
   document.addEventListener(k, (e) => {
+    if (stick?.id === e.pointerId) releaseStick();
     if (touch.delete(e.pointerId)) refreshKeys();
   });
 window.addEventListener('blur', () => {

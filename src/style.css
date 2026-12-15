@@ -3284,3 +3284,223 @@ kbd {
 .roll .tile {
   margin-bottom: 6px;
 }
+
+.stickzone,
+.burstlights {
+  display: none;
+}
+@media (pointer: coarse) {
+  .stickzone {
+    display: block;
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 50%;
+    height: min(52%, 320px);
+    pointer-events: auto;
+    touch-action: none;
+    -webkit-touch-callout: none;
+    --size: clamp(100px, 28vmin, 144px);
+  }
+  .stickbase {
+    position: absolute;
+    left: calc(max(24px, env(safe-area-inset-left)) + var(--size) / 2);
+    top: calc(100% - max(20px, env(safe-area-inset-bottom)) - var(--size) / 2);
+    transform: translate(-50%, -50%);
+    width: var(--size);
+    height: var(--size);
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    border: 2px solid #ffe6aaab;
+    background: linear-gradient(#ffe6aa55, #ffe6aa55) center / 1px 84% no-repeat,
+      linear-gradient(#ffe6aa55, #ffe6aa55) center / 84% 1px no-repeat, #08231f80;
+    box-shadow: 0 3px 14px #00171344, inset 0 0 0 5px #08231f66;
+  }
+  .stickbase i {
+    width: 42%;
+    height: 42%;
+    border-radius: 50%;
+    border: 2px solid #ffedbc;
+    background: radial-gradient(circle at 42% 30%, #ffe7ad, #c69952);
+    box-shadow: 0 3px 10px #00171399;
+  }
+  .dpad:not(.accel),
+  .accel .ride:not(.spark),
+  .ribbon .divider,
+  .ribbon .divider + div,
+  .poslist,
+  .gauges .charges {
+    display: none;
+  }
+  .accel {
+    margin-left: auto;
+    margin-right: 3vmin;
+    margin-bottom: 2vmin;
+  }
+  .racedash {
+    bottom: max(var(--safe), env(safe-area-inset-bottom));
+    right: max(var(--safe), env(safe-area-inset-right));
+    left: max(var(--safe), env(safe-area-inset-left));
+  }
+  .ride.spark {
+    width: clamp(84px, 23vmin, 112px);
+    min-width: 0;
+    height: auto;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    outline: 1px solid #ffe6aaa8;
+    outline-offset: 4px;
+    gap: 3px;
+    font-size: 14px;
+  }
+  .ride.spark.spent {
+    color: var(--paper) !important;
+  }
+  .ride.spark.pressed {
+    transform: scale(0.94);
+  }
+  .ride.spark .burstlights {
+    display: flex;
+    gap: 4px;
+  }
+  .burstlights i {
+    width: 11px;
+    height: 6px;
+    background: #fff4;
+  }
+  .burstlights i.lit {
+    background: currentColor;
+  }
+  .spent .burstlights i.lit {
+    background: var(--gold);
+  }
+  .gauges .between:last-child {
+    justify-content: center;
+  }
+  .instrument {
+    bottom: 0;
+    padding: 7px 12px;
+    gap: 10px;
+    width: auto;
+  }
+  .gauges {
+    flex: none;
+    width: clamp(140px, 20vw, 200px);
+  }
+  .field,
+  .racetools {
+    top: max(12px, env(safe-area-inset-top));
+  }
+  .field {
+    left: max(var(--safe), env(safe-area-inset-left));
+  }
+  .racetools {
+    right: max(var(--safe), env(safe-area-inset-right));
+  }
+  .racetools .viewbtn,
+  .inspect .icon,
+  .card .close {
+    width: 44px;
+    height: 44px;
+  }
+  .racebar {
+    top: max(14px, env(safe-area-inset-top));
+    width: 30%;
+    left: 46%;
+  }
+  .card .btn,
+  .card footer .btn,
+  .weeks button,
+  .legs button,
+  .eshopnav button,
+  .act {
+    min-height: 44px;
+  }
+  .calendar .icon,
+  .tools .icon {
+    width: 40px;
+    height: 40px;
+  }
+}
+@media (pointer: coarse) and (max-width: 540px) {
+  .instrument {
+    bottom: calc(100% + 38px);
+    gap: 16px;
+  }
+  .racebar {
+    left: 42%;
+    width: 28%;
+  }
+  .sprintflag {
+    display: none;
+  }
+  .nav,
+  .tools {
+    gap: 0;
+  }
+  .tab {
+    min-width: min(10vw, 44px);
+  }
+  .top {
+    padding-inline: 2vw;
+  }
+}
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 560px) {
+  .brand {
+    font-size: 0;
+    gap: 0;
+  }
+  .profile {
+    width: min(42vw, 270px);
+    gap: 1vh;
+  }
+  .horseinfo,
+  .condition {
+    min-height: 30px;
+  }
+  .profile .meta {
+    display: none;
+  }
+  .act svg {
+    display: none;
+  }
+  .profile .act {
+    font-size: 13px;
+  }
+}
+
+@media (pointer: coarse) and (max-width: 360px) {
+  .season {
+    gap: 5px;
+    letter-spacing: 0.04em;
+  }
+  .season svg {
+    display: none;
+  }
+  .calendar > .between {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .calendar .row {
+    flex: 1 0 100%;
+    justify-content: space-between;
+  }
+  .card footer .btn {
+    padding-inline: 9px;
+  }
+}
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 360px) {
+  .profile .attrs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px 12px;
+  }
+  .profile .stat {
+    justify-content: space-between;
+  }
+  .profile .stat .meter,
+  .profile .stat svg {
+    display: none;
+  }
+}

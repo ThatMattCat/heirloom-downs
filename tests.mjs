@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { RaceSim } from './src/sim.js';
+import { stickInput } from './src/stick.js';
 import * as G from './src/career.js';
 
 function run(i) {
@@ -477,4 +478,26 @@ test('Multi-year open racing keeps year totals and an 80-transaction rolling led
   assert.equal(Object.keys(s.book.yearlies).length, 4);
   assert.equal(s.book.earned, s.totals.prizes);
   audit(s);
+});
+
+test('Stick dead zones ignore drift on each axis and long drags saturate', () => {
+  assert.deepEqual(stickInput(-6, 7, 50), { left: 0, right: 0, up: 0, down: 0 });
+  assert.deepEqual(stickInput(6, -120, 50), { left: 0, right: 0, up: 1, down: 0 });
+  assert.deepEqual(stickInput(-80, 65, 50), { left: 1, right: 0, up: 0, down: 1 });
+});
+
+test('Partial steering works during a burst and releasing the stick restores cruise', () => {
+  const sim = new RaceSim({ ...G.courses[0], seed: 17, runners: [{ player: true }] });
+  const p = sim.player;
+  for (let i = 0; i < 120; i++) sim.step(1 / 60);
+  const diagonal = stickInput(29, -50, 50);
+  for (let i = 0; i < 20; i++) sim.step(1 / 60, { ...diagonal, burst: true });
+  assert.ok(Math.abs(p.vx - p.lateral / 2) < 1e-8);
+  assert.equal(p.throttle, 1);
+  assert.equal(p.bursts, 2);
+  for (let i = 0; i < 30; i++) sim.step(1 / 60, stickInput(0, 29, 50));
+  assert.ok(Math.abs(p.throttle + 0.5) < 1e-8);
+  for (let i = 0; i < 20; i++) sim.step(1 / 60);
+  assert.equal(p.vx, 0);
+  assert.equal(p.throttle, 0);
 });

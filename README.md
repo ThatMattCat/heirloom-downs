@@ -16,7 +16,7 @@ Select Copper Sky, choose Race Day, enter the Clover Sprint and press Start race
 | Escape | Pause or back out |
 | Drag in the paddock | Orbit the horse |
 
-The on-screen buttons also work with a mouse or touch. The stable camera button opens inspection mode, where the wheel and plus or minus buttons zoom. The crest opens a riding guide.
+On touchscreens, drag anywhere in the lower left to steer and adjust pace. Slide up to urge, down to ease, or diagonally to steer and change pace together. Release to cruise. Tap Burst with your other thumb. On desktop, the on-screen buttons also work with a mouse. The stable camera button opens inspection mode, where the wheel and plus or minus buttons zoom. The crest opens a riding guide.
 
 ## The estate
 

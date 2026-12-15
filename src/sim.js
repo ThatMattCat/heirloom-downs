@@ -196,7 +196,7 @@ export class RaceSim {
         h.surge = h.burstTime;
         h.cooldown = 6;
       }
-      const steer = h.player ? +!!controls.right - +!!controls.left : 0;
+      const steer = h.player ? clamp((controls.right || 0) - (controls.left || 0), -1, 1) : 0;
       if (!h.player && h.finish === null && time >= h.rethink) {
         h.target = chooseLane(h, horses, remaining);
         h.rethink = time + 0.31 + this.rand() * 0.32;
@@ -233,7 +233,9 @@ export class RaceSim {
         }
       }
       h.drafting = gap <= 12 && h.speed > 9 && h.finish === null;
-      const demand = h.player ? (controls.down ? -1 : controls.up ? 1 : 0) : pilot(h, remaining, time);
+      const demand = h.player
+        ? clamp(controls.down ? -controls.down : +(controls.up || 0), -1, 1)
+        : pilot(h, remaining, time);
       h.throttle = approach(h.throttle, demand, dt * 4);
       const urge = max(0, h.throttle),
         ease = max(0, -h.throttle);
