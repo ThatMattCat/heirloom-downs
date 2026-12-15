@@ -22,8 +22,13 @@ On touchscreens, drag anywhere in the lower left to steer and adjust pace. Slide
 
 Open Estate for the seasonal sale. Click the coin balance to see the current year’s accounts, cumulative totals since upgrading and the last 80 transactions. Regular race entries and rest remain free. No purchase creates debt or automatically renews.
 
+Permanent buildings benefit the whole stable, including future foals. See [Career balance](BALANCE.md) for the pricing decisions and examples of training one horse or a breeding pair.
+
 | Activity | Coins | How it works |
 | --- | ---: | --- |
+| Orchard | 4,000 | Double the energy restored by feed. |
+| Recovery barn | 6,500 | Resting and idle horses regain 12 extra energy and lose 6 extra fatigue per week. |
+| Training gallop | 8,000 | Increase training gains by 12% before the six-week slowdown and genetic limits. |
 | Sales | 3,200–26,700 | Three new two-year-olds every six weeks. Set a maximum on each lot. Win at the reserve or one increment above a rival, whichever is higher. A tie goes to the rival. A losing bid costs nothing and closes the lot. |
 | Inspection | 350 per lot | Reveal a prospect’s development curve, ceilings, coat genes and talent. The fee is final even if you lose. |
 | Staff | 1,450–2,100 per hire | Two slots across the whole stable. Each hire lasts six game weeks from the week of purchase. |
@@ -32,7 +37,7 @@ Open Estate for the seasonal sale. Click the coin balance to see the current yea
 | Invitational | 3,500 / 8,500 / 18,000 | Sponsor and name a District, National or World race once each season. The nonrefundable booking expires when the season ends. Return to Estate → Invitational to race. |
 | Legends | 15,000 / 35,000 / 75,000 | Commission a bronze, silver or gold sculpture of a retired horse or a horse with at least three wins. The plaque preserves the name and record on that date. |
 
-The exercise rider adds 10% to training gains within existing limits. The physiotherapist removes 15 extra fatigue on rest weeks and 5 extra on idle weeks. The travelling groom reduces race energy use by 8 and fatigue gain by 5. Staff cannot grant extra drills. Auction horses start with two drills and follow the same career rules as homebreds. You can keep purchased horses for breeding after retirement. There is no resale.
+The exercise rider adds 10% to training gains before the six-week slowdown and genetic limits. The physiotherapist removes 15 extra fatigue on rest weeks and 5 extra on idle weeks. The travelling groom reduces race energy use by 8 and fatigue gain by 5. Staff cannot grant extra drills. Auction horses start with two drills and follow the same career rules as homebreds. You can keep purchased horses for breeding after retirement. There is no resale.
 
 Finish an Invitational to earn 1, 2 or 4 stars by division. Second or third doubles the award. First triples it. An Invitational has no purse. Usual trophy bonuses and drills still apply. Stars are permanent and unlock silver commissions at 12 and gold at 30.
 
@@ -41,6 +46,8 @@ Finish an Invitational to earn 1, 2 or 4 stars by division. Second or third doub
 Choose a horse, then open Horse profile for its exact stats, remaining career, training ceiling in each skill, shared budget, bloodlines and a clue about its talent.
 
 Every horse begins with two drills. Each completed race awards that horse two more up to a maximum of three. Finishing last counts. Leaving or restarting a race earns nothing. There are no real-time cooldowns.
+
+Each horse gets two workouts at the usual rate in any six consecutive weeks. On further workouts, the portion of the gain above two points is halved. A four-point gain becomes three, while a one-point gain stays at one. The training yard shows the adjusted gain and how long the effect lasts. Switching skills still helps with repetition. Racing, resting or working another horse lets older workouts fall outside the six-week window.
 
 | Action | Energy | Fatigue | Weeks |
 | --- | ---:| ---:| ---:|
@@ -61,17 +68,19 @@ Win the Meadow Cup in week 6, Orchard Classic in week 12 and Copper Crown in wee
 
 ## Breeding and retirement
 
-Horses mature on early, balanced, late or enduring curves. Retirement comes at eight, or nine for an enduring horse. Retired horses remain breeding parents. If all horses retire, open Race Day to recruit a free replacement mare. Foals race at age two after a compressed juvenile period lasting two additional weeks after pairing.
+Horses mature on Early, Balanced, Late or Enduring curves. Retirement comes at seven, or eight for an Enduring horse. Retired horses remain breeding parents. If all horses retire, open Race Day to recruit a free replacement mare. Foals race at age two after a compressed juvenile period lasting two additional weeks after pairing.
 
 Parents pass on their genetic ceilings. Training does not change those genes. The barn previews compatibility and potential. Direct descendants and siblings cannot pair. Shared distant ancestry lowers ceilings and the total budget. Silver requires two recessive alleles. Rare mutations occur in six percent of births. A horse can found a line after three wins. Each inherited line grants three starting points in its chosen skill, capped at six per skill and subject to genetic limits.
+
+The three older starters train at their usual rates. For every other horse, including auction purchases and replacement runners, the final 32 points of the shared budget train at 15% of the usual rate plus 8 percentage points per distinct inherited line, up to 100%. A horse with two lines trains those points at 31%. Founding a line helps future offspring only. Check the breeding barn for the projected rate before choosing a pair.
 
 Innate talents can change the launch, drafting, stamina use, finishing kick, wet dirt performance, training or inheritance. Race talents are revealed on activation and recorded after a finish. The replay is available until you return to the stable.
 
 ## Saves and upgrades
 
-Progress is stored locally in the browser. Use Settings → Export save before updating the file, moving sites or clearing data. Import that JSON in the new game. If the original save is visible in the same browser storage, the game can migrate it automatically. Version 3 uses a separate save key.
+Progress is stored locally in the browser. Use Settings → Export save before updating the file, moving sites or clearing data. Import that JSON in the new game. If the original save is visible in the same browser storage, the game can migrate it automatically. Version 4 uses a separate save key.
 
-Version 2 careers retain their horses, development, funds and upgrades. The estate ledger starts with the imported balance. Historical transactions before the upgrade are unavailable.
+Version 2 and 3 careers keep their horses, stats, funds and buildings. Retirement moves forward one year. Active horses keep at least 12 weeks or their remaining time under the previous rules, whichever is shorter. Retired horses stay retired. The six-week training history starts empty on upgrade. For version 2, the estate ledger starts with the imported balance because earlier transactions are unavailable.
 
 Version 1 careers retain names, relationships, race history, calendar, money and upgrades. The original migration recalculates drill balances and fits existing stats to estimated earned development and the newer limits. Older horses receive at least 12 weeks before retirement. Keep your original export if you want to retain the old mechanics. Local saves are editable by their owners.
 

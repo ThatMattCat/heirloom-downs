@@ -67,15 +67,9 @@ const talentHint = (x) =>
         'Get overtaken after the opening 60 m.',
       ][x.ability] || 'Race to discover this talent.';
 function migration() {
-  if (!S.migrated) {
-    if (S.fromSeason) {
-      delete S.fromSeason;
-      G.store(S);
-      pop('Stable imported · Visit Estate for the seasonal sale.', 'Castle', 4000);
-    }
-    return;
-  }
-  delete S.fromSeason;
+  if (!S.fromEstate) return;
+  const legacy = S.migrated;
+  delete S.fromEstate;
   delete S.migrated;
   G.store(S);
   panel(
@@ -83,7 +77,9 @@ function migration() {
     'Your stable returns',
     'Career upgrade',
     box(
-      `<p>Your original save stays separate. This version carries over the calendar, horses, results, funds and bloodlines.</p><p>Legacy training now fits the new potential and race history. Older horses get at least 12 weeks before retirement.</p>`,
+      `<p>Your original save stays separate. Your horses, funds and buildings carry over.</p>
+      <p>Horses now retire at seven, or eight for Enduring horses. ${legacy ? 'Legacy training now fits earned potential. Older horses get at least 12 weeks before retirement.' : 'Active horses near retirement keep at least 12 weeks or their remaining time under the old rules, whichever is shorter.'} Check each horse’s profile for its remaining weeks.</p>
+      <p>Training the same horse more than twice in six weeks now slows gains above two points per drill.</p>`,
     ),
     { foot: btn('close', 'Meet the stable', 'ArrowRight', 'primary') },
   );
@@ -109,14 +105,7 @@ function pop(message, icon = 'Check', duration = 2850) {
   toastTimer = setTimeout(() => (toast.className = ''), duration);
 }
 function save(message = '', icon) {
-  let earned = [];
-  G.milestones.forEach(([n, d, check], i) => {
-    if (!S.achieved.includes(i) && check(S)) {
-      S.achieved.push(i);
-      G.post(S, 250, 'Trophy · ' + n);
-      earned.push(n);
-    }
-  });
+  const earned = G.awardMilestones(S);
   if (!G.store(S)) {
     pop('Local saves unavailable. Export your progress in Settings.', 'CircleAlert', 4800);
     return;
@@ -435,7 +424,7 @@ function profile() {
    ['Graded', x.graded],
  ])}
  <div class="pad stack"><div class="between"><strong>${age(x)} · ${G.phase(S, x)}</strong>${tag(x.curve)}</div>
- <p>${ended ? 'Available as a breeding parent.' : G.left(S, x) + ' weeks until retirement at ' + G.retirement(x) + '. Training rate ' + Math.round(100 * G.maturity(S, x)) + '% before fatigue.'}</p>
+ <p>${ended ? 'Available as a breeding parent.' : G.left(S, x) + ' weeks until retirement' + (x.graceUntil != null ? ' (grace period)' : ' at ' + G.retirement(x)) + '. Training rate ' + Math.round(100 * G.maturity(S, x)) + '% before fatigue.'}</p>
  ${row(x.preferred + ' · ' + x.style, tag(status(x)))}<p>${advice(x)}</p></div>
  ${heritage(x)}
  </div><div class="stack"><div class="pad stack">
@@ -468,9 +457,9 @@ function notes() {
  <div class="notes">${info('Flag', 'Win the Gold Cup', 'Qualify with three podiums, including one graded podium on the same horse. Enter the final in week 24.') + info('Wind', 'Use the slipstream', 'Ride 4–12 m behind another runner. Move to a clear lane before you pass. The inside rail saves ground on turns.') + info('Zap', 'Pace the run', 'Urge early in sprints. In longer events, conserve energy for the final 600–750 m. Ease off if your horse tires.')}</div></div>
  ${cap('Plan the season')}<div class="notes">
  ${info('CalendarDays', 'One week per start, drill, rest or pairing', 'A year has 24 weeks. Every two weeks brings a featured meeting. Win the Meadow Cup, Orchard Classic and Copper Crown with one horse in weeks 6, 12 and 18 of one year to earn 6,000 coins and a hereditary finishing kick.')}
- ${info('Dumbbell', 'Earn drills by racing', 'Two drills to start. Each finish earns two, capped at three per horse. Alternating skills resets the repetition penalty. Higher stats grow more slowly. The profile shows exact decimal gains and potential.')}
+ ${info('Dumbbell', 'Earn drills by racing', 'Two drills to start. Each finish earns two, capped at three per horse. Alternate skills to avoid repetition. After two drills on one horse in any six weeks, only the portion above +2 per drill is halved. Work another horse while the first recovers.')}
  ${info('Heart', 'Energy and fatigue', 'Feed once per horse per week to restore energy. Groom to build bond and shed 3 fatigue. At 25% fatigue gains fall, at 50% race pace suffers, at 75% both suffer sharply. At 90% rest or rotate horses to recover. Rest gives 50 energy and removes 35 fatigue. Idle horses regain 18 energy and shed 12 fatigue.')}
- ${info('Clock', 'Every career ends', 'Most retire at eight. Enduring horses race through age eight. Retirees can still breed. Each major action ages every horse. If the entire stable retires, Race Day offers a free replacement.')}
+ ${info('Clock', 'Every career ends', 'Horses retire at seven, or eight for Enduring horses. Retirees can still breed. Each major action ages every horse. If the entire stable retires, Race Day offers a free replacement.')}
  ${info('Crown', 'Found a bloodline', 'After three wins with one horse, name its line from its profile. Offspring get +3 to the chosen starting attribute per line, capped at +6 per skill.')}
  ${info('GitFork', 'Pair for potential', 'Foals inherit genetic ceilings, maturity, talents and coat genes. Training the parents does not raise those ceilings. Two more weeks after breeding, a foal enters racing at age two.')}
  </div>`,
@@ -570,6 +559,8 @@ function train() {
  ${row('Energy ' + x.energy + '% · Fatigue ' + x.fatigue + '%', tag(G.spare(x) + ' points left'))}
  <div class="choice"><button class="${!heavy ? 'on' : ''}" data-go="workload.0">Light · 15 energy</button><button class="${heavy ? 'on' : ''}" data-go="workload.1">Intensive · 30 energy</button></div>
  <div class="between fine"><span>+${first.load} fatigue · 1 week</span><span>${Math.round(100 * G.maturity(S, x))}% age rate · ${Math.round(100 * first.recovery)}% recovery rate</span></div>
+ ${G.finishingRate(S, x) < 1 && G.spare(x) ? `<p class="fine">Final ${G.finalPoints} points · ${Math.round(100 * G.finishingRate(S, x))}% of normal gains. Each inherited bloodline adds 8 percentage points.</p>` : ''}
+ ${first.wait && !G.retired(S, x) && G.spare(x) ? `<p>Two recent drills. Only the part above +2 is halved. Give ${x.name} ${first.wait} week${first.wait === 1 ? '' : 's'} off training to lift this limit.</p>` : ''}
  ${block ? '<p class="warning">' + block + '</p>' : '<p>Time three strides in the gold zone to reach the gain shown. Rotate skills to avoid diminishing returns.</p>'}
  ${drills
    .map((d, i) => {
@@ -674,7 +665,8 @@ function breed() {
     S.stable + ' • ' + money(S.funds) + ' coins',
     `<div class="split">${chooser('dam', dam, mares, 'Dam · mare') + chooser('sire', sire, sires, 'Sire · stallion')}</div>
  ${cap('Generation ' + (Math.max(dam.generation, sire.generation) + 1) + ' • ' + match.score + '% compatibility')}
- ${lineTags({ lines: [...new Set([...dam.lines, ...sire.lines])] })}
+ ${lineTags(match)}
+ <p>Final ${G.finalPoints} points · ${Math.round(100 * G.lineRate(match.lines.length))}% of normal training gains. Each distinct bloodline adds 8 percentage points, up to 100%.</p>
  <p class="${match.related ? 'warning' : ''}">${match.close ? 'Too closely related.' : match.related ? 'Shared ancestors reduce each potential by four and the budget by eight.' : match.bonus ? 'Complementary traits add ' + match.bonus + ' to each forecast ceiling.' : 'Unrelated pairing.'} Silver expression ${breedingPlan === 3 ? 100 : Math.round(match.silver * 100)}% before mutations. Rare mutation chance 6%.</p>
  <div style="margin-top:10px">${statrow(labels.map((n, i) => [n + ' potential', match.forecast[i]]))}</div>
  <p class="fine">${dam.legend || sire.legend ? 'Crown Fire will pass to this foal. ' : ''}Actual potential varies. Foals inherit a parent’s maturity pattern and talent. Training the parents does not raise their genetic potential.</p>
@@ -787,12 +779,9 @@ function careerAction(k, id, n) {
       break;
     }
     case 'build': {
-      let [name, , , cost] = G.facilities[n];
-      if (S.upgrades[n] || S.funds < cost) break;
-      G.post(S, -cost, name);
-      S.upgrades[n] = 1;
+      if (!G.build(S, n)) break;
       audio.fx('reward');
-      save(name + ' built');
+      save(G.facilities[n][0] + ' built');
       renderStable();
       estate(4);
       break;
@@ -1692,7 +1681,7 @@ function found() {
     'found',
     'Found a bloodline',
     h().name + ' • ' + h().wins + ' wins',
-    box(`<p>Your champion can pass down a permanent +3 bonus to a chosen attribute. It applies at birth to future descendants, including later generations, up to each horse’s training ceiling.</p>
+    box(`<p>Your champion can pass down a permanent +3 bonus to a chosen attribute. Descendants gain up to six starting points per skill from bloodlines. Each line also adds 8 percentage points to their training rate for the final ${G.finalPoints} points, up to 100%.</p>
  <div><label for="line">Bloodline name</label><input id="line" maxlength="18" value="${h().name}"></div>
  <div><label for="gift">Inherited strength</label><select id="gift">${stats.map((k, i) => `<option value="${k}" ${h()[k] === Math.max(...stats.map((z) => h()[z])) ? 'selected' : ''}>${labels[i]}</option>`).join('')}</select></div>
  <p class="fine">A horse can establish one bloodline. The name and inherited strength are permanent.</p>`),

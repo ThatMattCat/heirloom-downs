@@ -102,6 +102,30 @@ test('Skill ceilings, individual budget, high-level rounding and repetitive dril
   assert.equal(G.spare(b), 0);
   validate(s);
 });
+test('Two recent drills slow only the gain above two points, per horse across season boundaries', () => {
+  const [s, h, b] = season();
+  advanceTo(s, h, 23);
+  finish(s, h);
+  G.train(s, h, 0, false, 3);
+  G.train(s, h, 1, false, 3);
+  assert.deepEqual(h.drillWeeks, [23, 24]);
+  validate(s);
+  G.rest(s, h);
+  const d = G.workout(s, h, 2, false);
+  assert.equal(d.repeat, 1);
+  assert.equal(d.wait, 3);
+  assert.equal(d.gain, 2.5); // A fresh four-year-old would earn 3.
+  assert.equal(G.workout(s, h, 2, false, 0).gain, 1.1);
+  assert.equal(G.workout(s, b, 2, false).wait, 0);
+  G.train(s, b, 2, false, 3);
+  G.rest(s, b);
+  assert.equal(G.workout(s, h, 2, false).wait, 1);
+  G.rest(s, b);
+  assert.equal(G.workout(s, h, 2, false).wait, 0);
+  assert.equal(G.train(s, h, 2, false, 3).gain, 3);
+  assert.deepEqual(h.drillWeeks, [24, 29]);
+  validate(s);
+});
 test('Mandatory recovery persists through feeding and grooming. Idle and rest weeks recover', () => {
   const [s, h, b] = season();
   h.fatigue = 66;
@@ -126,16 +150,18 @@ test('Mandatory recovery persists through feeding and grooming. Idle and rest we
 test('Age, maturity, retirement and emergency runner. Retired horses can still breed', () => {
   const [s, h, b] = season();
   assert.equal(G.age(s, h), 3);
+  assert.deepEqual(s.horses.map((x) => G.left(s, x)), [96, 72, 96]);
   for (let i = 2; i <= 7; i++) {
     h.born = -i * 24;
-    assert.equal(G.maturity(s, h), [1.25, 1.1, 1, 0.9, 0.65, 0.4][i - 2]);
+    assert.equal(G.maturity(s, h), [1.25, 1.1, 1, 0.9, 0.65, 0][i - 2]);
   }
-  h.born = -192;
   assert.ok(G.retired(s, h));
   assert.throws(() => finish(s, h));
   assert.ok(!G.train(s, h, 2, true, 3));
   h.curve = 'Enduring';
   assert.ok(!G.retired(s, h));
+  assert.equal(G.left(s, h), 24);
+  assert.ok(G.retired(s, h, 24));
   h.curve = 'Balanced';
   for (let x of s.horses) x.born = -216;
   s.funds = 0;
@@ -263,7 +289,7 @@ test('High-stat version one careers migrate into a separate, valid save', () => 
       delete x[k];
   }
   const career = G.validated(s);
-  assert.equal(career.version, 3);
+  assert.equal(career.version, 4);
   assert.equal(h.sessions, 0);
   assert.equal(G.left(s, h), 12);
   assert.ok(G.sum(h) <= 279);
@@ -272,6 +298,12 @@ test('High-stat version one careers migrate into a separate, valid save', () => 
 test('Bad save data is rejected', () => {
   assert.throws(() => G.validated({}));
   const [s, h] = season();
+  h.drillWeeks = [s.week];
+  assert.throws(() => G.validated(s));
+  h.drillWeeks = [];
+  h.graceUntil = 500;
+  assert.throws(() => G.validated(s));
+  delete h.graceUntil;
   h.sessions = 4;
   assert.throws(() => G.validated(s));
   h.sessions = 0;
@@ -306,13 +338,173 @@ test('A Season Edition save preserves existing development and balances', () => 
   finish(s, h);
   s.version = 2;
   delete s.book;
-  const old = structuredClone(s),
-    converted = G.validated(s);
-  assert.equal(converted.version, 3);
+  const old = structuredClone(s);
+  for (const x of old.horses) x.drillWeeks = [];
+  for (const x of s.horses) delete x.drillWeeks;
+  const converted = G.validated(s);
+  assert.equal(converted.version, 4);
   assert.deepEqual(converted.horses, old.horses);
   assert.equal(converted.book.opening, old.funds);
   assert.equal(converted.book.earned, 0);
   audit(converted);
+});
+test('Older active horses keep up to 12 weeks of grace once, without reviving retirees', () => {
+  const [s, h, b, m] = season();
+  s.version = 3;
+  s.week = 100;
+  s.upgrades = [1, 0, 1];
+  for (const x of s.horses) delete x.drillWeeks;
+  // Copper Sky is four weeks past seven. Midnight is already eight.
+  m.curve = 'Enduring';
+  m.born = s.week - 9 * 24 + 5;
+  G.validated(s);
+  assert.equal(s.version, 4);
+  assert.deepEqual(s.upgrades, [1, 0, 1]);
+  assert.deepEqual(s.horses.map((x) => G.left(s, x)), [12, 0, 5]);
+  assert.ok(G.retired(s, b));
+  assert.ok(G.requirement(s, h, G.courses[0], 112));
+  assert.equal(G.requirement(s, h, G.courses[0], 111), '');
+  assert.ok(G.train(s, h, 0, false, 3));
+  const loaded = G.validated(structuredClone(s));
+  assert.equal(G.left(loaded, loaded.horses[0]), 11);
+  assert.deepEqual(loaded.horses[0].drillWeeks, [100]);
+  advanceTo(s, h, 106);
+  assert.ok(G.retired(s, m));
+  advanceTo(s, h, 113);
+  assert.ok(G.resting(s));
+  validate(s);
+});
+test('A first Clover win covers the orchard alone and buildings are charged only once', () => {
+  const [s, h] = season();
+  assert.deepEqual(G.facilities.map((f) => f[3]), [8000, 4000, 6500]);
+  for (const i of [0, 1, 2]) assert.ok(!G.build(s, i));
+  finish(s, h, 0, 1);
+  assert.equal(G.awardMilestones(s).length, 2);
+  assert.equal(s.funds, 4100);
+  assert.ok(!G.build(s, 0));
+  assert.ok(!G.build(s, 2));
+  assert.ok(G.build(s, 1));
+  assert.equal(s.funds, 100);
+  G.post(s, 14500, 'Test funds');
+  assert.ok(!G.build(s, 1));
+  assert.ok(G.build(s, 0));
+  assert.ok(G.build(s, 2));
+  assert.deepEqual(G.awardMilestones(s), ['Grand estate']);
+  assert.deepEqual(G.awardMilestones(s), []);
+  assert.equal(s.book.spent, 18500);
+  assert.equal(s.funds, 350);
+  audit(s);
+});
+// Repeatable training strategy used in BALANCE.md.
+function develop(s, h, hits, weeks = G.left(s, h)) {
+  const start = s.week;
+  while (s.week - start < weeks && G.spare(h) && !G.retired(s, h)) {
+    if (!s.upgrades[0]) G.build(s, 0);
+    G.groom(s, h, 6);
+    G.awardMilestones(s);
+    if (h.sessions && h.fatigue < 38 && h.energy >= 30) {
+      const options = [0, 1, 2, 3].filter((i) => h[G.stats[i]] < h.caps[i]);
+      const skill = options.sort(
+        (a, b) => Number(a === h.lastSkill) - Number(b === h.lastSkill) || h[G.stats[a]] - h[G.stats[b]],
+      )[0];
+      assert.ok(G.train(s, h, skill, true, hits));
+    } else if (!h.sessions && h.fatigue < 38 && h.energy >= 88) {
+      const c = G.fixture(G.courses[0], s.week);
+      const sim = new RaceSim({ ...c, runners: G.lineup(s, h, c), seed: s.week * 378 + 103 });
+      for (let step = 0; step < 60 * 230 && sim.player.finish === null; step++) {
+        sim.step(1 / 60, { up: true, burst: step === 310 || step === 1110 || step === 2190 });
+      }
+      G.settle(s, h, c, sim.order.indexOf(sim.player) + 1, sim.player.finish, sim.player.triggered);
+    } else G.rest(s, h);
+    G.awardMilestones(s);
+  }
+  return s.week - start;
+}
+function breedNova(s) {
+  let seed = 6;
+  const roll = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+  return G.breed(s, s.horses[0], s.horses[1], 'Nova', roll);
+}
+test('Focused training takes Copper Sky into year three and leaves time to race at full potential', () => {
+  const [s, h] = season();
+  assert.ok(develop(s, h, 3) > 48);
+  assert.equal(G.spare(h), 0);
+  assert.ok(G.left(s, h) >= 24);
+  audit(s);
+});
+test('One inherited line leaves a second-generation foal short even with perfect timing', () => {
+  const [s, dam, sire] = season();
+  assert.equal(develop(s, sire, 3), 72);
+  assert.ok(G.retired(s, sire) && G.spare(sire) > 0 && G.spare(sire) < 5);
+  assert.ok(sire.wins >= 3 && s.upgrades[0]);
+  s.lines.push({ id: sire.id, name: 'Midnight', stat: 'speed' });
+  sire.lines.push(0);
+  const foal = breedNova(s);
+  G.awardMilestones(s);
+  advanceTo(s, dam, foal.available + 1);
+  assert.equal(foal.curve, sire.curve);
+  assert.equal(G.left(s, foal), 120);
+  assert.equal(G.finishingRate(s, foal), 0.23);
+  assert.equal(develop(s, foal, 3), 120);
+  assert.ok(G.spare(foal) > 5 && G.spare(foal) < 15);
+  audit(s);
+});
+test('Only the portion of a drill inside the final 32 points slows down', () => {
+  const [s, dam] = season();
+  const h = breedNova(s);
+  advanceTo(s, dam, h.available + 1);
+  const full = G.workout(s, h, 1, true).gain;
+  assert.ok(full > 2);
+  h.limit = G.sum(h) + 33;
+  const preview = G.workout(s, h, 1, true).gain;
+  assert.equal(preview, Math.round((1 + (full - 1) * 0.15) * 10) / 10);
+  assert.equal(G.train(s, h, 1, true, 3).gain, preview);
+  assert.equal(G.lineRate(12), 1);
+});
+test('Combining unrelated families lets a third-generation runner finish development', () => {
+  const [s, copper, midnight, pearl] = funded(30000);
+  function found(h, stat) {
+    h.lines.push(s.lines.length);
+    s.lines.push({ id: h.id, name: h.name, stat });
+  }
+  found(copper, 'speed');
+  found(midnight, 'power');
+  found(pearl, 'stamina');
+  const dam = G.breed(s, copper, G.studs[0], 'May', () => 0.4);
+  const sire = G.breed(s, pearl, midnight, 'June', () => 0.6);
+  advanceTo(s, copper, sire.available + 1);
+  found(dam, 'handling');
+  found(sire, 'speed');
+  assert.equal(G.finishingRate(s, dam), 0.23);
+  const heir = G.breed(s, dam, sire, 'July', () => 0.5);
+  assert.equal(heir.generation, 3);
+  assert.equal(G.finishingRate(s, heir), 0.55);
+  advanceTo(s, copper, heir.available + 1);
+  develop(s, heir, 3);
+  assert.equal(G.spare(heir), 0);
+  assert.ok(G.left(s, heir) >= 12);
+  audit(s);
+});
+test('Sharing the calendar can earn two bloodlines without either parent reaching its limit', () => {
+  const [s, dam, sire] = season();
+  for (let week = 0; week < 72; week++) {
+    assert.equal(develop(s, week % 2 ? sire : dam, 2, 1), 1);
+    if (week === 23) assert.ok(dam.wins >= 3 && sire.wins >= 3);
+  }
+  develop(s, dam, 2);
+  assert.ok(G.retired(s, dam) && G.retired(s, sire));
+  assert.ok(G.spare(dam) > 0 && G.spare(sire) > 0);
+  G.rest(s, dam);
+  const plain = breedNova(structuredClone(s));
+  for (const h of [dam, sire]) {
+    h.lines.push(s.lines.length);
+    s.lines.push({ id: h.id, name: h.name, stat: 'speed' });
+  }
+  const heir = breedNova(s);
+  assert.equal(heir.speed, plain.speed + 6);
+  assert.equal(heir.limit, plain.limit);
+  assert.deepEqual(heir.caps, plain.caps);
+  audit(s);
 });
 test('No coins needed to recover and race. Purchases cannot put a player into debt', () => {
   const [s, h, b] = funded(0);
@@ -471,6 +663,7 @@ test('Legend castings preserve records, require victories or retirement and char
 });
 test('Multi-year open racing keeps year totals and an 80-transaction rolling ledger', () => {
   const [s, h] = funded(0);
+  for (const x of s.horses) x.born = -48;
   for (let i = 0; i < 88; i++) {
     finish(s, s.horses[i % 3], 0, (i % 8) + 1);
   }

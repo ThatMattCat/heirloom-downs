@@ -144,10 +144,12 @@ const presets = {
 const round = (n) => Math.round(n * 10) / 10;
 export const sum = (h) => round(stats.reduce((a, k) => a + h[k], 0));
 export const spare = (h) => Math.max(0, round(h.limit - sum(h)));
-export const retirement = (h) => (h.curve === 'Enduring' ? 9 : 8);
+export const retirement = (h) => (h.curve === 'Enduring' ? 8 : 7);
 export const age = (s, h, w = s.week) => (w < h.available ? 0 : Math.floor((w - h.born) / 24));
-export const left = (s, h) => Math.max(0, h.born + retirement(h) * 24 - s.week);
-export const retired = (s, h, w = s.week) => age(s, h, w) >= retirement(h);
+const normalRetirement = (h) => h.born + retirement(h) * 24;
+const retirementWeek = (h) => h.graceUntil ?? normalRetirement(h);
+export const left = (s, h) => Math.max(0, retirementWeek(h) - s.week);
+export const retired = (s, h, w = s.week) => w >= retirementWeek(h);
 export const phase = (s, h) =>
   retired(s, h)
     ? 'Retired'
@@ -201,6 +203,7 @@ function initialize(h, genome) {
     fatigue: 0,
     recovering: false,
     sessions: 2,
+    drillWeeks: [],
     lastSkill: -1,
     streak: 0,
     known: [5, 6, 9].includes(genes.ability),
@@ -227,7 +230,7 @@ export function newSave() {
   horses[1].born = -96;
   horses.forEach((x) => initialize(x));
   return {
-    version: 3,
+    version: 4,
     book: newBook(),
     horses,
     active: 1,
@@ -248,7 +251,7 @@ export function newSave() {
   };
 }
 
-export const KEY = 'heirloom.downs.career.3';
+export const KEY = 'heirloom.downs.career.4';
 const oldKey = 'heirloom.downs.career.1';
 function migrate(s) {
   const roster = [...s.horses].sort((a, b) => a.id - b.id);
@@ -300,7 +303,7 @@ function migrate(s) {
 export function validated(x) {
   if (
     !x ||
-    ![1, 2, 3].includes(x.version) ||
+    ![1, 2, 3, 4].includes(x.version) ||
     !Array.isArray(x.horses) ||
     x.horses.length > 5000 ||
     !x.horses.some((h) => h.id === x.active) ||
@@ -347,7 +350,16 @@ export function validated(x) {
   if (x.version === 2) {
     x.version = 3;
     x.book = newBook(x.funds);
-    x.fromSeason = true;
+  }
+  if (x.version === 3) {
+    for (const h of x.horses) {
+      // Preserve up to 12 remaining weeks without extending the old racing career.
+      const due = normalRetirement(h);
+      if (due < x.week + 12 && due + 24 > x.week) h.graceUntil = Math.min(x.week + 12, due + 24);
+      h.drillWeeks = [];
+    }
+    x.version = 4;
+    x.fromEstate = true;
   }
   const b = x.book;
   if (
@@ -374,6 +386,15 @@ export function validated(x) {
   const ids = new Set([...x.horses, ...studs].map((h) => h.id));
   for (const h of x.horses) {
     if (
+      (h.graceUntil != null &&
+        (!Number.isInteger(h.graceUntil) ||
+          h.graceUntil <= normalRetirement(h) ||
+          h.graceUntil > normalRetirement(h) + 24)) ||
+      !Array.isArray(h.drillWeeks) ||
+      h.drillWeeks.length > 2 ||
+      h.drillWeeks.some(
+        (w, i) => !Number.isInteger(w) || w < 0 || w >= x.week || (i && w <= h.drillWeeks[i - 1]),
+      ) ||
       !Array.isArray(h.caps) ||
       h.caps.length !== 4 ||
       !stats.every((k, i) => Number.isInteger(h.caps[i]) && h.caps[i] >= h[k] && h.caps[i] <= 100) ||
@@ -421,6 +442,7 @@ export function load() {
   try {
     const saved =
       localStorage.getItem(KEY) ||
+      localStorage.getItem('heirloom.downs.career.3') ||
       localStorage.getItem('heirloom.downs.career.2') ||
       localStorage.getItem(oldKey);
     if (saved) return validated(JSON.parse(saved));
@@ -454,15 +476,22 @@ export function appearance(h, silk = 0, number = 1, rider = false) {
   };
 }
 export const facilities = [
-  ['Training gallop', 'Improve gains from each drill by 12% within potential.', 'Activity', 2500],
-  ['Orchard', 'Feeds restore twice the energy. Fatigue is unaffected.', 'Apple', 1600],
+  ['Training gallop', 'Boost training by 12% before diminishing returns and ceilings.', 'Activity', 8000],
+  ['Orchard', 'Feeds restore twice the energy. Fatigue is unaffected.', 'Apple', 4000],
   [
     'Recovery barn',
-    'Idle horses regain 12 extra energy and shed 6 extra fatigue weekly.',
+    'Resting and idle horses regain 12 extra energy and shed 6 extra fatigue weekly.',
     'HousePlus',
-    3200,
+    6500,
   ],
 ];
+export function build(s, i) {
+  if (!facilities[i] || s.upgrades[i]) return false;
+  const [name, , , cost] = facilities[i];
+  if (!post(s, -cost, name)) return false;
+  s.upgrades[i] = 1;
+  return true;
+}
 export function advance(s, active = null) {
   const rehab = hired(s, 1);
   s.week++;
@@ -528,6 +557,15 @@ export function stop(s, h) {
         ? 'Recovery required. Rest this horse before racing or training.'
         : '';
 }
+export const finalPoints = 32;
+export const lineRate = (count) => Math.min(100, 15 + 8 * count) / 100;
+export function finishingRate(s, h) {
+  // The three older starters have shorter racing careers.
+  if (h.id <= 3) return 1;
+  const inherited = h.lines.filter((n) => s.lines[n].id !== h.id);
+  return lineRate(inherited.length);
+}
+
 export function workout(s, h, i, heavy, hits = 3) {
   const energy = heavy ? 30 : 15,
     load = heavy ? 20 : 8,
@@ -556,13 +594,20 @@ export function workout(s, h, i, heavy, hits = 3) {
     (0.37 + 0.21 * clamp(hits, 0, 3)) *
     (1 + 0.12 * s.upgrades[0]) *
     (hired(s, 0) ? 1.1 : 1);
+  // The current week and the previous five form a rolling window per horse.
+  const wait = h.drillWeeks.length === 2 ? Math.max(0, h.drillWeeks[0] + 6 - s.week) : 0;
+  const adjusted = wait && rate > 2 ? 2 + (rate - 2) / 2 : rate;
+  // Split drills crossing the threshold so timing cannot skip the slowdown.
+  const ordinary = Math.max(0, spare(h) - finalPoints);
+  const gain = adjusted <= ordinary ? adjusted : ordinary + (adjusted - ordinary) * finishingRate(s, h);
   return {
     reason,
     energy,
     load,
     repeat,
     recovery,
-    gain: reason ? 0 : round(Math.min(spare(h), h.caps[i] - v, Math.max(0.1, rate))),
+    wait,
+    gain: reason ? 0 : round(Math.min(spare(h), h.caps[i] - v, Math.max(0.1, gain))),
   };
 }
 export function train(s, h, i, heavy, hits) {
@@ -571,6 +616,7 @@ export function train(s, h, i, heavy, hits) {
   h[stats[i]] = round(h[stats[i]] + d.gain);
   h.sessions--;
   h.training++;
+  h.drillWeeks = [...h.drillWeeks.slice(-1), s.week];
   h.bond = clamp(h.bond + 2);
   h.energy -= d.energy;
   h.fatigue = clamp(h.fatigue + d.load);
@@ -608,7 +654,8 @@ export function pairing(a, b) {
     clamp(Math.round((a.caps[i] + b.caps[i]) / 2 + bonus - penalty), 70, 100),
   );
   const silver = [a, b].reduce((p, h) => p * ([...h.pair].filter((x) => x === 'r').length / 2), 1);
-  return { close, related, score, bonus, penalty, forecast, silver };
+  const lines = [...new Set([...a.lines, ...b.lines])];
+  return { close, related, score, bonus, penalty, forecast, silver, lines };
 }
 export function feeFor(b, plan = 0) {
   return 650 + fees[studs.indexOf(b) + 1] + plans[plan][1];
@@ -639,7 +686,7 @@ export function breed(s, a, b, name, random = Math.random, plan = 0) {
   const roll = (n) => Math.floor(random() * n);
   const m = pairing(a, b),
     gen = Math.max(a.generation, b.generation) + 1;
-  const lines = [...new Set([...a.lines, ...b.lines])];
+  const lines = m.lines;
   const caps = m.forecast.map((v, i) => {
     const donor = a.caps[i] > b.caps[i] ? a : b;
     return clamp(v + roll(7) - 3 + (donor.ability === 9 ? 2 : 0), 70, 100);
@@ -809,6 +856,17 @@ export const milestones = [
   ],
   ['Rare find', 'Breed a foal with a mutation.', (s) => s.horses.some((h) => h.mutation), 'Sparkles'],
 ];
+export function awardMilestones(s) {
+  const earned = [];
+  milestones.forEach(([name, , check], i) => {
+    if (!s.achieved.includes(i) && check(s)) {
+      s.achieved.push(i);
+      post(s, 250, 'Trophy · ' + name);
+      earned.push(name);
+    }
+  });
+  return earned;
+}
 const names = [
   'Jubilee',
   'Ink and Ice',
@@ -949,7 +1007,7 @@ export function post(s, amount, label) {
   return true;
 }
 export const crew = [
-  ['Exercise rider', 'Dumbbell', 1650, 'Every timed workout earns 10% more within each horse’s limits.'],
+  ['Exercise rider', 'Dumbbell', 1650, 'Boost training by 10% before diminishing returns and ceilings.'],
   [
     'Physiotherapist',
     'Activity',
