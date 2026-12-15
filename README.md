@@ -1,0 +1,108 @@
+# Heirloom Downs · Estate Edition
+
+Open docs/index.html directly in a recent WebGL 2 browser. The game contains the renderer, meshes, procedural scenery, typefaces, icons and synthesized effects. It can run without a network or a local server. Click once to allow sound.
+
+## First race
+
+Select Copper Sky, choose Race Day, enter the Clover Sprint and press Start race. Hold W or the up arrow from the gate to urge your horse. Leave space to pass. Tap Space for one of three bursts, with a six-second recovery between starts. Podiums qualify your horse for harder races. On long runs, cruise early and save energy for the closing stretch.
+
+| Input | Action |
+| --- | --- |
+| W / Up | Urge |
+| S / Down | Ease and recover |
+| A / Left and D / Right | Steer |
+| Space | Burst, time a training stride or pause a replay |
+| C | Cycle cameras |
+| Escape | Pause or back out |
+| Drag in the paddock | Orbit the horse |
+
+The on-screen buttons also work with a mouse or touch. The stable camera button opens inspection mode, where the wheel and plus or minus buttons zoom. The crest opens a riding guide.
+
+## The estate
+
+Open Estate for the seasonal sale. Click the coin balance to see the current year’s accounts, cumulative totals since upgrading and the last 80 transactions. Regular race entries and rest remain free. No purchase creates debt or automatically renews.
+
+| Activity | Coins | How it works |
+| --- | ---: | --- |
+| Sales | 3,200–26,700 | Three new two-year-olds every six weeks. Set a maximum on each lot. Win at the reserve or one increment above a rival, whichever is higher. A tie goes to the rival. A losing bid costs nothing and closes the lot. |
+| Inspection | 350 per lot | Reveal a prospect’s development curve, ceilings, coat genes and talent. The fee is final even if you lose. |
+| Staff | 1,450–2,100 per hire | Two slots across the whole stable. Each hire lasts six game weeks from the week of purchase. |
+| Breeding plans | +2,800 or +4,250 | In the breeding barn, select a parent’s known talent or a silver coat when both carry the recessive gene. Standard pairing is always available for eligible parents. |
+| Colours | 4,800–36,000 | Preview four estate designs with coordinated silks and tack. Switch freely between owned sets. Imperial Night requires 12 stars. |
+| Invitational | 3,500 / 8,500 / 18,000 | Sponsor and name a District, National or World race once each season. The nonrefundable booking expires when the season ends. Return to Estate → Invitational to race. |
+| Legends | 15,000 / 35,000 / 75,000 | Commission a bronze, silver or gold sculpture of a retired horse or a horse with at least three wins. The plaque preserves the name and record on that date. |
+
+The exercise rider adds 10% to training gains within existing limits. The physiotherapist removes 15 extra fatigue on rest weeks and 5 extra on idle weeks. The travelling groom reduces race energy use by 8 and fatigue gain by 5. Staff cannot grant extra drills. Auction horses start with two drills and follow the same career rules as homebreds. You can keep purchased horses for breeding after retirement. There is no resale.
+
+Finish an Invitational to earn 1, 2 or 4 stars by division. Second or third doubles the award. First triples it. An Invitational has no purse. Usual trophy bonuses and drills still apply. Stars are permanent and unlock silver commissions at 12 and gold at 30.
+
+## Stable and racing rules
+
+Choose a horse, then open Horse profile for its exact stats, remaining career, training ceiling in each skill, shared budget, bloodlines and a clue about its talent.
+
+Every horse begins with two drills. Each completed race awards that horse two more up to a maximum of three. Finishing last counts. Leaving or restarting a race earns nothing. There are no real-time cooldowns.
+
+| Action | Energy | Fatigue | Weeks |
+| --- | ---:| ---:| ---:|
+| Light workout | −15 | +8 | 1 |
+| Intensive workout | −30 | +20 | 1 |
+| Race | −35 | +25 | 1 |
+| Rest | +50 | −35 | 1 |
+| Idle while another horse works | +18 | −12 | 1 |
+| Feed once per week | +12 to +36 | 0 | 0 |
+| Groom once per week | 0 | −3 | 0 |
+| Breeding | −25 for mare | 0 | 1 |
+
+Upgrades can improve recovery, feed or training. Training gains slow down at skill levels 60, 75, 85 and 95. Repeated drills in the same skill have diminishing returns until a different skill is trained. An intensive workout multiplies gains by 1.32. Timing, maturity and fatigue affect the final result. At 25 fatigue training slows. At 50 and 75 race performance also falls. At 90 the horse must rest or sit out a week even if fed and groomed.
+
+A year lasts 24 weeks. Every week has open turf and dirt racing. A month is two weeks, with graded stakes at the end of each month. Seasonal races run every six weeks. First Colours is for ages two and three. Veterans’ Vase is for six and older. Race Day shows a rolling year and explains restrictions for the selected horse. Resting ahead skips the intervening fixtures for the entire stable.
+
+Win the Meadow Cup in week 6, Orchard Classic in week 12 and Copper Crown in week 18 with one horse in the same year for 6,000 coins and the hereditary Crown Fire ability. The Gold Cup is held in week 24 and requires three podiums on that horse including a graded podium. Past placings count across years.
+
+## Breeding and retirement
+
+Horses mature on early, balanced, late or enduring curves. Retirement comes at eight, or nine for an enduring horse. Retired horses remain breeding parents. If all horses retire, open Race Day to recruit a free replacement mare. Foals race at age two after a compressed juvenile period lasting two additional weeks after pairing.
+
+Parents pass on their genetic ceilings. Training does not change those genes. The barn previews compatibility and potential. Direct descendants and siblings cannot pair. Shared distant ancestry lowers ceilings and the total budget. Silver requires two recessive alleles. Rare mutations occur in six percent of births. A horse can found a line after three wins. Each inherited line grants three starting points in its chosen skill, capped at six per skill and subject to genetic limits.
+
+Innate talents can change the launch, drafting, stamina use, finishing kick, wet dirt performance, training or inheritance. Race talents are revealed on activation and recorded after a finish. The replay is available until you return to the stable.
+
+## Saves and upgrades
+
+Progress is stored locally in the browser. Use Settings → Export save before updating the file, moving sites or clearing data. Import that JSON in the new game. If the original save is visible in the same browser storage, the game can migrate it automatically. Version 3 uses a separate save key.
+
+Version 2 careers retain their horses, development, funds and upgrades. The estate ledger starts with the imported balance. Historical transactions before the upgrade are unavailable.
+
+Version 1 careers retain names, relationships, race history, calendar, money and upgrades. The original migration recalculates drill balances and fits existing stats to estimated earned development and the newer limits. Older horses receive at least 12 weeks before retirement. Keep your original export if you want to retain the old mechanics. Local saves are editable by their owners.
+
+## Sharing
+
+The ready-to-play page is in docs/index.html. In a GitHub Pages repository, use the docs folder on the main branch as the publishing source. To update an existing site, keep the same address so the browser can find previous progress. No account or server is required by the game itself.
+
+## Source and rebuilding
+
+The game itself needs only the HTML. The optional source project uses Node.js and npm to rebuild it. From the extracted folder, run these commands.
+
+```sh
+npm install
+npm test
+npm run build
+```
+
+Installation fetches the pinned build dependencies. After that, rebuilding works offline. The build writes docs/index.html. All notices for Three.js, Lucide, DM Sans and Cormorant Garamond are included in the generated page.
+
+| File | Responsibility |
+| --- | --- |
+| src/main.js | Screens, player input, training, race flow, HUD and replay |
+| src/career.js | Horses, breeding, calendar, competition, sales, accounts and saves |
+| src/sim.js | Fixed-step race physics, passing and AI |
+| src/horse.js | Sculpted skin, skeleton, tack and rider animation |
+| src/land.js | Sky, vegetation, lighting and shadows |
+| src/paddock.js | Estate, garden and stable props |
+| src/track.js | Track coordinates, stands, spectators and starting gates |
+| src/view.js | Cameras, lighting, sculpture gallery and full-screen effects |
+| src/sounds.js | Procedural Web Audio sound effects |
+| src/template.html, src/style.css, src/icons.js | Interface and page structure |
+| src/build.cjs | Browser bundle, embedded fonts and license notices |
+| tests.mjs | Race simulation, progression, save migration and economy tests |
+
