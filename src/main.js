@@ -3,6 +3,7 @@ import { RaceSim } from './sim.js';
 import { stickInput } from './stick.js';
 import { Sounds } from './sounds.js';
 import { paths } from './icons.js';
+import { T, talents, talentIds, known } from './talents.js';
 import * as G from './career.js';
 const { money, rank, mean, courses, clockTime, clamp, stats, coats, seasons, studs, silks } = G;
 const $ = (sel) => document.querySelector(sel),
@@ -19,14 +20,14 @@ let groomSpots = [],
   page = '',
   activeRace = null,
   training = null,
-  selectedCourse = S.selected,
+  selectedCourse = S?.selected,
   dam,
   sire,
   confirmData,
   toastTimer,
   last = 0,
   busy = false;
-const h = () => S.horses.find((x) => x.id === S.active),
+const h = () => S?.horses.find((x) => x.id === S.active),
   all = () => [...S.horses, ...studs],
   find = (id) => all().find((a) => a.id === +id),
   ready = (x) => x.available <= S.week;
@@ -51,21 +52,14 @@ const age = (x) => (ready(x) ? G.age(S, x) + ' yr' : 'Foal');
 let heavy = false,
   weekView = 0;
 const status = (x) => (G.retired(S, x) ? 'Retired' : G.form(x));
-const strength = (x) => (x.known ? G.talents[x.ability][0] : 'Undiscovered');
-const talentHint = (x) =>
-  x.known
-    ? G.talents[x.ability][1]
-    : [
-        'Reach the final 300 m.',
-        'Settle into a gallop.',
-        'Break from the starting gate.',
-        'Draft behind a rival.',
-        'Stay within two lengths of a rival in the last 200 m.',
-        '',
-        '',
-        'Try a wet dirt fixture.',
-        'Get overtaken after the opening 60 m.',
-      ][x.ability] || 'Race to discover this talent.';
+const strength = (x, id) => (known(x, id) || studs.includes(x) ? talents[id][0] : 'Undiscovered');
+const talentHint = (x, id) => talents[id][known(x, id) ? 1 : 2];
+const talentNotes = (x) =>
+  talentIds(x)
+    .map((id, i) =>
+      info('Sparkles', (i ? 'Secondary' : 'Primary') + ' · ' + strength(x, id), talentHint(x, id)),
+    )
+    .join('') + (x.legend ? info('Crown', ...talents[T.crown]) : '');
 function migration() {
   if (!S.fromEstate) return;
   const legacy = S.migrated;
@@ -234,11 +228,16 @@ function betweenScenes(text, callback) {
 }
 function init() {
   try {
-    world = new World(canvas, S.options.quality);
-    audio.mute(S.options.muted);
-    home();
+    world = new World(canvas, S?.options.quality ?? 'Auto');
+    if (S) {
+      audio.mute(S.options.muted);
+      home();
+      migration();
+    } else {
+      world.stable(stock[0]);
+      founders();
+    }
     world.draw(0);
-    migration();
     if (DEV)
       window.dev = {
         get s() {
@@ -273,7 +272,10 @@ function init() {
       e.message;
   }
 }
-window.addEventListener('resize', () => world?.res());
+window.addEventListener('resize', () => {
+  world?.res();
+  if (mode === 'founding') world.draw(0);
+});
 let slow = 0,
   frames = 0;
 function frame(now) {
@@ -345,7 +347,7 @@ async function handle(action) {
       full();
       return;
   }
-  if (shopAction(k, n, arg) !== false) return;
+  if (S && shopAction(k, n, arg) !== false) return;
   if (careerAction(k, id, n) !== false) return;
   raceAction(k, id, n);
 }
@@ -408,6 +410,69 @@ const advice = (x) =>
     Stalker: 'Draft behind rivals to conserve extra energy, then move out to pass.',
     Closer: 'A stronger kick over the final 340 m. Leave room to run.',
   })[x.style];
+const stock = G.foundingStock();
+const breederNotes = {
+  1: 'Agile on turns with room to develop speed.',
+  2: 'Fast and powerful, with a shorter career.',
+  3: 'Exceptional stamina for long turf races.',
+  4: 'Quick to mature, built for short dirt races.',
+  5: 'Nimble in traffic with outstanding agility.',
+  6: 'Stays strong over a long racing career.',
+  7: 'A patient finisher who peaks late.',
+  8: 'A distance runner with a steady stride.',
+  9: 'Develops early and excels on tight turns.',
+  10: 'A durable stayer with modest early speed.',
+  11: 'Best over short distances on dirt.',
+  12: 'Powerful legs with more to come at maturity.',
+};
+let foundingMare, foundingStallion;
+function founders(stallions = false) {
+  mode = 'founding';
+  game.innerHTML = '';
+  const sex = stallions ? 'Stallion' : 'Mare';
+  const cards = stock
+    .filter((x) => x.sex === sex)
+    .map((x) => `<button class="candidate" data-go="choose.${x.id}">
+      <span class="candidate-head">${portrait(x)}<span>
+        <strong>${x.name}</strong>
+        <small>${coats[x.color][0]} · Age ${G.age({ week: 0 }, x)} · ${x.curve}</small>
+        <span>${x.style} · ${x.preferred}</span>
+      </span></span>
+      <span class="candidate-stats">${stats.map((k, i) =>
+        `<span><small>${labels[i]}</small><b>${x[k]}</b><i style="--score:${x[k]}%"></i></span>`,
+      ).join('')}</span>
+      <span class="breeder-note">${breederNotes[x.id]}</span>
+      <span class="clue">${svg('Sparkles', 16)} ${talentHint(x, x.ability)}</span>
+      <span class="tick">${svg('Check', 15, 3)}</span>
+    </button>`)
+    .join('');
+  panel(
+    'founders',
+    'Choose your ' + sex.toLowerCase(),
+    'Heirloom Downs · Founding stock · ' + (stallions ? '2' : '1') + ' of 2',
+    `<p>${stallions ? 'Choose a partner for ' + foundingMare.name + '. Both horses can race and breed from week one.' : 'Start with one mare and one stallion. Follow the clues to discover their talents on race day.'}</p>
+    <div class="candidates">${cards}</div>`,
+    {
+      size: 'founding',
+      back: S ? 'home' : '',
+      foot:
+        (stallions ? btn('mares', 'Mares', 'ChevronLeft') : S ? btn('home', 'Cancel') : btn('import', 'Import save', 'Upload')) +
+        '<div class="grow center" id="pair" aria-live="polite"></div>' +
+        (stallions ? btn('begin', 'Start career', 'Check', 'primary') : btn('stallions', 'Stallions', 'ArrowRight', 'primary')),
+    },
+  );
+  updateFounders(stallions);
+}
+function updateFounders(stallions) {
+  const selected = stallions ? foundingStallion : foundingMare;
+  for (const card of document.querySelectorAll('.candidate'))
+    card.setAttribute('aria-pressed', String(card.dataset.go === 'choose.' + selected?.id));
+  $('.founding .primary').disabled = !selected;
+  $('#pair').innerHTML = stallions && selected
+    ? `<strong>${foundingMare.name} × ${selected.name}</strong><small>${G.pairing(foundingMare, selected).score}% compatibility</small>`
+    : selected?.name || (stallions ? foundingMare.name + ' × …' : 'Select a mare');
+}
+
 function profile() {
   let x = h(),
     ended = G.retired(S, x);
@@ -431,7 +496,7 @@ function profile() {
  ${row('<strong>Genetic potential</strong>', tag(G.sum(x) + ' / ' + x.limit))}
  ${stats.map((k, i) => `<div class="ceiling"><span>${labels[i]}</span><div><i style="width:${x.caps[i]}%"></i><b style="width:${x[k]}%"></b></div><strong>${x[k]} / ${x.caps[i]}</strong></div>`).join('')}
  <p class="fine">${G.spare(x)} points left across all four skills. Each skill also has its own ceiling.</p></div>
- <div class="notes">${info('Sparkles', strength(x), talentHint(x))}${x.legend ? info('Crown', 'Crown Fire', G.talents[10][1]) : ''}
+ <div class="notes">${talentNotes(x)}
  ${info('GitFork', x.parents.length ? x.parents.map((id) => find(id).name).join(' × ') : 'Foundation horse', coatGene(x) + (x.mutation ? ' · ' + x.mutation : ''))}
  ${info('Trophy', x.crowns + (x.crowns === 1 ? ' Triple Crown' : ' Triple Crowns'), money(x.prizes) + ' career earnings')}</div></div></div>`,
     {
@@ -459,8 +524,9 @@ function notes() {
  ${info('CalendarDays', 'One week per start, drill, rest or pairing', 'A year has 24 weeks. Every two weeks brings a featured meeting. Win the Meadow Cup, Orchard Classic and Copper Crown with one horse in weeks 6, 12 and 18 of one year to earn 6,000 coins and a hereditary finishing kick.')}
  ${info('Dumbbell', 'Earn drills by racing', 'Two drills to start. Each finish earns two, capped at three per horse. Alternate skills to avoid repetition. After two drills on one horse in any six weeks, only the portion above +2 per drill is halved. Work another horse while the first recovers.')}
  ${info('Heart', 'Energy and fatigue', 'Feed once per horse per week to restore energy. Groom to build bond and shed 3 fatigue. At 25% fatigue gains fall, at 50% race pace suffers, at 75% both suffer sharply. At 90% rest or rotate horses to recover. Rest gives 50 energy and removes 35 fatigue. Idle horses regain 18 energy and shed 12 fatigue.')}
- ${info('Clock', 'Every career ends', 'Horses retire at seven, or eight for Enduring horses. Retirees can still breed. Each major action ages every horse. If the entire stable retires, Race Day offers a free replacement.')}
+ ${info('Clock', 'Every career ends', 'Horses retire at seven, or eight for Enduring horses. Late Developer adds a year. Retirees can still breed. Each major action ages every horse. If the entire stable retires, Race Day offers a free replacement.')}
  ${info('Crown', 'Found a bloodline', 'After three wins with one horse, name its line from its profile. Offspring get +3 to the chosen starting attribute per line, capped at +6 per skill.')}
+ ${info('Sparkles', 'Discover talents', 'Look in the horse profile for clues. Finish the race to keep each discovery. Foals can inherit two distinct talents, plus Crown Fire from a Triple Crown family.')}
  ${info('GitFork', 'Pair for potential', 'Foals inherit genetic ceilings, maturity, talents and coat genes. Training the parents does not raise those ceilings. Two more weeks after breeding, a foal enters racing at age two.')}
  </div>`,
     { size: 'wide' },
@@ -657,8 +723,18 @@ function breed() {
     fee = G.feeFor(sire, breedingPlan),
     block = G.breedingStop(S, dam, sire, breedingPlan),
     able = !block;
+  const serviceOptions = G.plans.map(([label, cost, , source, slot], i) => {
+    const parent = source === 'dam' ? dam : sire;
+    if (slot && parent[slot] == null) return '';
+    const name = slot ? ' · ' + strength(parent, parent[slot]) : '';
+    return `<option value="${i}" ${i === breedingPlan ? 'selected' : ''}>${label}${name}${cost ? ' · +' + money(cost) : ''}</option>`;
+  }).join('');
+  const chance = Math.round(match.damChance * 100);
+  const inheritance = G.plans[breedingPlan][3]
+    ? 'Your selected talent is guaranteed.'
+    : `Primary talent before mutations · ${chance}% mare, ${100 - chance}% stallion. Either talent can pass down.`;
   const chooser = (id, who, pool, label) =>
-    `<div class="pad"><label for="${id}">${label}</label><select id="${id}">${pool.map((x) => `<option value="${x.id}" ${who === x ? 'selected' : ''}>${x.name}${studs.includes(x) ? ' • Stud' : ''}</option>`).join('')}</select><div class="row" style="margin:14px 0">${portrait(who)}<div class="grow"><strong>${who.curve} · ${who.style}</strong><small>${coats[who.color][0]} · ${who.preferred} · Gen ${who.generation}</small></div></div><small>${coatGene(who)} · ${studs.includes(who) ? G.talents[who.ability][0] : strength(who)}</small><label>Genetic ceilings</label>${statrow(labels.map((n, i) => [n, who.caps[i]]))}</div>`;
+    `<div class="pad"><label for="${id}">${label}</label><select id="${id}">${pool.map((x) => `<option value="${x.id}" ${who === x ? 'selected' : ''}>${x.name}${studs.includes(x) ? ' • Stud' : ''}</option>`).join('')}</select><div class="row" style="margin:14px 0">${portrait(who)}<div class="grow"><strong>${who.curve} · ${who.style}</strong><small>${coats[who.color][0]} · ${who.preferred} · Gen ${who.generation}</small></div></div><small>${coatGene(who)} · ${talentIds(who).map((id) => strength(who, id)).join(' + ')}</small><label>Genetic ceilings</label>${statrow(labels.map((n, i) => [n, who.caps[i]]))}</div>`;
   panel(
     'breed',
     'Breeding barn',
@@ -667,11 +743,11 @@ function breed() {
  ${cap('Generation ' + (Math.max(dam.generation, sire.generation) + 1) + ' • ' + match.score + '% compatibility')}
  ${lineTags(match)}
  <p>Final ${G.finalPoints} points · ${Math.round(100 * G.lineRate(match.lines.length))}% of normal training gains. Each distinct bloodline adds 8 percentage points, up to 100%.</p>
- <p class="${match.related ? 'warning' : ''}">${match.close ? 'Too closely related.' : match.related ? 'Shared ancestors reduce each potential by four and the budget by eight.' : match.bonus ? 'Complementary traits add ' + match.bonus + ' to each forecast ceiling.' : 'Unrelated pairing.'} Silver expression ${breedingPlan === 3 ? 100 : Math.round(match.silver * 100)}% before mutations. Rare mutation chance 6%.</p>
+ <p class="${match.related ? 'warning' : ''}">${match.close ? 'Too closely related.' : match.related ? 'Shared ancestors reduce each potential by four and the budget by eight.' : match.bonus ? 'Complementary traits add ' + match.bonus + ' to each forecast ceiling.' : 'Unrelated pairing.'} Silver expression ${breedingPlan === 3 ? 100 : Math.round(match.silver * 100)}% before mutations. Rare mutation chance ${Math.round(match.mutationRate * 100)}%.</p>
  <div style="margin-top:10px">${statrow(labels.map((n, i) => [n + ' potential', match.forecast[i]]))}</div>
- <p class="fine">${dam.legend || sire.legend ? 'Crown Fire will pass to this foal. ' : ''}Actual potential varies. Foals inherit a parent’s maturity pattern and talent. Training the parents does not raise their genetic potential.</p>
+ <p class="fine">${dam.legend || sire.legend ? 'Crown Fire will pass to this foal. ' : ''}${inheritance} The foal has a ${G.secondaryChance * 100}% chance to inherit a different talent from the other parent if available.</p>
 
- <div class="split breedextras"><div><label for="plan">Breeding service</label><select id="plan">${G.plans.map(([label, cost], i) => `<option value="${i}" ${i === breedingPlan ? 'selected' : ''}>${label}${i ? ' · +' + money(cost) : ''}</option>`).join('')}</select></div><div><label for="foal">Foal name</label><input id="foal" maxlength="18" value="${['Silver Lark', 'Briar Rose', 'Skyline', 'New Moon', 'Wild Honey', 'Bright Banner'][S.totals.foals % 6] + (S.totals.foals >= 6 ? ' ' + (1 + Math.floor(S.totals.foals / 6)) : '')}"></div>
+ <div class="split breedextras"><div><label for="plan">Breeding service</label><select id="plan">${serviceOptions}</select></div><div><label for="foal">Foal name</label><input id="foal" maxlength="18" value="${['Silver Lark', 'Briar Rose', 'Skyline', 'New Moon', 'Wild Honey', 'Bright Banner'][S.totals.foals % 6] + (S.totals.foals >= 6 ? ' ' + (1 + Math.floor(S.totals.foals / 6)) : '')}"></div>
  </div><p class="fine">${G.plans[breedingPlan][2]}</p>
  <p class="${able ? 'fine' : 'warning'}" style="margin-top:12px">${block || 'One week and 25 mare energy. Your foal can race two weeks later.'}</p>`,
     {
@@ -881,7 +957,7 @@ function careerAction(k, id, n) {
         'Welcome, ' + name,
         'New arrival • Generation ' + child.generation,
         box(
-          `<div class="row">${portrait(child)}<div><strong>${coats[child.color][0]} ${child.sex === 'Mare' ? 'filly' : 'colt'} · ${child.style}</strong><small style="display:block">${dam.name} × ${sire.name}</small></div></div>${statrow(labels.map((l, i) => [l, child[stats[i]]]))}<p>${child.curve} development · ${child.limit} development budget · ${coatGene(child)}${child.mutation ? ' · ' + child.mutation : ''}${child.legend ? ' · Crown Fire' : ''}</p><p>${name} will be ready to race in two weeks. Rest, train or race another horse to advance the calendar.</p>`,
+          `<div class="row">${portrait(child)}<div><strong>${coats[child.color][0]} ${child.sex === 'Mare' ? 'filly' : 'colt'} · ${child.style}</strong><small style="display:block">${dam.name} × ${sire.name}</small></div></div>${statrow(labels.map((l, i) => [l, child[stats[i]]]))}<p>${child.curve} development · ${child.limit} development budget · ${coatGene(child)}${child.mutation ? ' · ' + child.mutation : ''}</p>${talentNotes(child)}<p>${name} will be ready to race in two weeks. Rest, train or race another horse to advance the calendar.</p>`,
         ),
         { foot: btn('close', 'Return to stable', 'ArrowRight', 'primary') },
       );
@@ -917,17 +993,39 @@ function careerAction(k, id, n) {
       $('#import').click();
       break;
     case 'reset':
-      confirm(
-        'Start over?',
-        'This erases your current career in this browser. Export a copy from Settings to keep it.',
-        'new',
-        'Start over',
-        'settings',
-      );
+      foundingMare = foundingStallion = null;
+      founders();
       break;
+    case 'mares':
+      founders();
+      break;
+    case 'stallions':
+      founders(true);
+      break;
+    case 'choose': {
+      const pick = stock.find((item) => item.id === n);
+      if (pick.sex === 'Mare') foundingMare = pick;
+      else foundingStallion = pick;
+      updateFounders(pick.sex === 'Stallion');
+      break;
+    }
+    case 'begin':
+      if (S) {
+        confirm(
+          'Start over?',
+          'Replace your current career with ' + foundingMare.name + ' and ' + foundingStallion.name +
+            '? Export a copy from Settings first to keep your progress.',
+          'new',
+          'Start over',
+          'stallions',
+        );
+        break;
+      }
+      // First launch has no previous career to replace.
     case 'new':
     case 'imported':
-      S = k === 'new' ? G.newSave() : confirmData;
+      S = k === 'imported' ? confirmData : G.newSave(foundingMare.id, foundingStallion.id);
+      selectedCourse = S.selected;
       save();
       world.hid = null;
       world.quality = S.options.quality;
@@ -949,7 +1047,7 @@ $('#import').addEventListener('change', async (e) => {
     confirmData = G.validated(JSON.parse(await file.text()));
     confirm(
       'Load ' + confirmData.stable + '?',
-      'Replace the current career with this save from ' +
+      (S ? 'Replace the current career with this save from ' : 'Continue this career from ') +
         timing(confirmData.week) +
         '?' +
         (confirmData.migrated
@@ -957,7 +1055,7 @@ $('#import').addEventListener('change', async (e) => {
           : ''),
       'imported',
       'Load save',
-      'settings',
+      S ? 'settings' : 'mares',
     );
   } catch {
     pop('This is not a valid Heirloom Downs save.', 'CircleAlert');
@@ -1165,6 +1263,7 @@ function start() {
       playerIndex: sim.player.index,
       cam: S.options.camera,
       steps: 0,
+      seen: 0,
       samples: [],
       end: null,
       record: null,
@@ -1240,15 +1339,18 @@ function tick(dt) {
     if (p.bursts !== bursts) audio.fx('burst');
     A.steps++;
     A.clock = sim.time;
-    if (p.triggered && !A.seen) {
-      A.seen = true;
-      pop((h().known ? '' : 'Discovered · ') + G.talents[h().ability][0], 'Sparkles', 2200);
+    if (p.activated.length > A.seen) {
+      const names = p.activated.slice(A.seen).map((id) =>
+        (known(h(), id) ? '' : 'Discovered · ') + talents[id][0],
+      );
+      A.seen = p.activated.length;
+      pop(names.join(' · '), 'Sparkles', 2200);
     }
     if (A.steps % 4 === 0) snapshot(A);
     if (p.finish !== null && A.end === null) {
       A.end = p.finish;
       A.playerAt = sim.order.indexOf(p) + 1;
-      A.record = G.settle(S, h(), A.c, A.playerAt, p.finish, p.triggered);
+      A.record = G.settle(S, h(), A.c, A.playerAt, p.finish, p.activated);
 
       save();
       audio.fx('finish');
@@ -1381,17 +1483,15 @@ function results() {
     ? 'Estate prestige · ' + S.book.stars + ' stars'
     : r.crown
       ? 'Triple Crown · 6,000 bonus'
-      : r.discovery
-        ? 'Discovered · ' + strength(h())
-        : G.retired(S, h())
-          ? 'Final start · Retired'
-          : h().wins === 3 && win
-            ? 'Three wins! Found a bloodline from the horse profile.'
-            : win
-              ? 'First across the line'
-              : r.place <= 3
-                ? 'On the podium'
-                : 'Every finish counts';
+      : G.retired(S, h())
+        ? 'Final start · Retired'
+        : h().wins === 3 && win
+          ? 'Three wins! Found a bloodline from the horse profile.'
+          : win
+            ? 'First across the line'
+            : r.place <= 3
+              ? 'On the podium'
+              : 'Every finish counts';
   panel(
     'results',
     headline,
@@ -1400,7 +1500,8 @@ function results() {
  <div class="gold">${svg(win ? 'Trophy' : r.place <= 3 ? 'Medal' : 'Flag', 47, 1.5)}</div><h3>${h().name}</h3>
  <div class="serif gold" style="margin:6px 0">${clockTime(r.time)}</div>
  ${r.pb ? tag('Personal best') : ''}<div class="row" style="justify-content:center;margin-top:15px"><strong class="row gold">${c.hosted ? svg('Star', 20) + ' +' + r.stars + ' stars' : coin(r.prize) + ' earned'}</strong></div><small>${c.hosted ? 'Sponsored Invitational' : r.first ? 'Includes 250 for a first win' : 'Race purse'}</small>
- </div><div class="notes">${info(r.crown ? 'Crown' : 'Award', msg, c.hosted ? 'Your finish is recorded in the estate roll of honour.' : r.crown ? 'Crown Fire unlocked for this horse and future descendants.' : r.discovery ? talentHint(h()) : retirementNotice(h()))}
+ </div><div class="notes">${info(r.crown ? 'Crown' : 'Award', msg, c.hosted ? 'Your finish is recorded in the estate roll of honour.' : r.crown ? 'Crown Fire unlocked for this horse and future descendants.' : retirementNotice(h()))}
+ ${r.discoveries.map((id) => info('Sparkles', 'Discovered · ' + talents[id][0], talents[id][1])).join('')}
  ${info('Dumbbell', (r.earned ? '+' + r.earned + (r.earned === 1 ? ' drill' : ' drills') : 'Drills full') + ' · ' + h().sessions + '/3 ready', 'Energy ' + h().energy + '% · Fatigue ' + h().fatigue + '% · ' + G.form(h()))}</div></div>
  <div><table><tr><th>Pos.</th><th>Runner</th><th>Time</th></tr>${sim.order.map((o, i) => `<tr class="${o === sim.player ? 'you' : ''}"><td>${rank(i + 1)}</td><td>${bib(runners[o.index])} &nbsp;${o.name}</td><td>${clockTime(o.finish)}</td></tr>`).join('')}</table></div></div>`,
     {
@@ -1571,8 +1672,10 @@ document.addEventListener('keydown', (e) => {
   if (k === 'Escape') {
     e.preventDefault();
     if (e.repeat) return;
-    if (page) handle(pageEl().dataset.shade || 'close');
-    else if (mode === 'race') pauseMenu();
+    if (page) {
+      const back = pageEl().dataset.shade;
+      if (back) handle(back);
+    } else if (mode === 'race') pauseMenu();
     else if (mode === 'replay') results();
     else if (mode === 'view' || mode === 'groom') home();
     return;
@@ -1816,7 +1919,7 @@ function lotDetail(id) {
     `<div class="split"><div class="stack"><div class="row"><div class="saleportrait">${portrait(x)}</div><div><strong>${coats[x.color][0]} ${x.sex.toLowerCase()}</strong><p>${x.style} · ${x.preferred} · Age 2</p></div></div>
  ${statrow(labels.map((n, i) => [n, x[stats[i]]]))}
  <div class="pad stack"><b class="row gold">${svg('ScrollText', 18)} Inspection report</b>
- ${l.scouted ? `<p>${x.curve} development · ${x.limit} total potential<br>${coatGene(x)}</p>${stats.map((k, i) => `<div class="ceiling"><span>${labels[i]}</span><div><i style="width:${x.caps[i]}%"></i><b style="width:${x[k]}%"></b></div><strong>${x[k]} / ${x.caps[i]}</strong></div>`).join('')}<p><b>${G.talents[x.ability][0]}</b> · ${G.talents[x.ability][1]}</p>` : `<p>Reveal inherited talent, coat genes, development curve and exact ceilings before bidding. The inspection fee is nonrefundable.</p>${btn('inspectlot.' + id, 'Inspect ' + coin(350), 'Eye', '', S.funds < 350)}`}
+ ${l.scouted ? `<p>${x.curve} development · ${x.limit} total potential<br>${coatGene(x)}</p>${stats.map((k, i) => `<div class="ceiling"><span>${labels[i]}</span><div><i style="width:${x.caps[i]}%"></i><b style="width:${x[k]}%"></b></div><strong>${x[k]} / ${x.caps[i]}</strong></div>`).join('')}<p><b>${talents[x.ability][0]}</b> · ${talents[x.ability][1]}</p>` : `<p>Reveal inherited talent, coat genes, development curve and exact ceilings before bidding. The inspection fee is nonrefundable.</p>${btn('inspectlot.' + id, 'Inspect ' + coin(350), 'Eye', '', S.funds < 350)}`}
  </div></div><div class="stack lotbid">
  <h3>Set your maximum</h3><p>One rival has submitted a sealed bid. Ties go to the rival. Win for one increment above their bid, or the reserve if higher. A losing bid costs nothing.</p>
  ${row('Reserve', tag(coin(l.reserve)))}${row('Increment', tag(coin(l.step)))}

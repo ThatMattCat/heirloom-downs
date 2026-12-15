@@ -3504,3 +3504,159 @@ kbd {
     display: none;
   }
 }
+
+/* Founding stock */
+.card.founding {
+  width: min(1080px, 100%);
+  --pad: clamp(16px, 2vw, 30px);
+}
+.founding .modalhead {
+  padding-bottom: 7px;
+}
+.founding .body {
+  padding-bottom: 16px;
+}
+.candidates {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 16px;
+}
+.candidate {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto 1fr auto;
+  background: linear-gradient(130deg, #f8eab80d, #ffffff03), #071e1c66;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  text-align: left;
+  padding: 14px;
+  font-size: 14px;
+  gap: 10px;
+}
+.candidate:hover:not(:disabled),
+.candidate[aria-pressed=true] {
+  border-color: var(--gold);
+  background: linear-gradient(130deg, #e7b85b2b, #f8eab805);
+  color: var(--paper);
+}
+.candidate[aria-pressed=true] {
+  box-shadow: inset 0 0 0 1px var(--gold);
+}
+.candidate-head {
+  padding-right: 15px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.candidate-head strong {
+  font: 700 26px/1.1 var(--serif);
+}
+.candidate-head small,
+#pair small {
+  display: block;
+}
+.candidate-head .portrait {
+  height: clamp(62px, 9vh, 84px);
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 25%, #efe2b8, #a7814f);
+  border: 1px solid #f4d78c94;
+}
+.candidate-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+.candidate-stats b {
+  display: block;
+  font-size: 16px;
+}
+.candidate-stats i {
+  display: block;
+  height: 3px;
+  background: linear-gradient(to right, var(--sage) var(--score), #fff2 var(--score));
+}
+.breeder-note,
+.clue {
+  font-size: 13px;
+  font-weight: 500;
+}
+.clue {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border-top: 1px solid var(--line);
+  padding-top: 9px;
+  color: var(--gold);
+}
+.tick {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  border: 1px solid #fff4;
+  display: grid;
+  place-items: center;
+  color: transparent;
+}
+[aria-pressed=true] .tick {
+  color: var(--ink);
+  background: var(--gold);
+}
+#pair {
+  font-weight: 700;
+  color: var(--gold);
+}
+@media (max-width: 1000px) {
+  .candidates {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 660px) {
+  .candidates {
+    grid-template-columns: 1fr;
+  }
+  .founding footer {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 7px;
+  }
+  #pair {
+    order: -1;
+    flex-basis: 100%;
+    font-size: 14px;
+  }
+  .candidate-head strong {
+    font-size: 24px;
+  }
+  .card.founding footer .btn {
+    padding: 7px 10px;
+    gap: 6px;
+    font-size: 13px;
+  }
+}
+@media (max-height: 780px) {
+  .card.founding {
+    --pad: 16px;
+  }
+  .founding footer {
+    padding-block: 11px;
+  }
+  .candidates {
+    gap: 10px;
+    margin-top: 10px;
+  }
+  .candidate {
+    padding: 11px;
+    gap: 7px;
+  }
+  .candidate-head .portrait {
+    height: 60px;
+  }
+  .clue {
+    padding-top: 6px;
+  }
+}

@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { RaceSim } from './src/sim.js';
 import { stickInput } from './src/stick.js';
+import { T, ordinary } from './src/talents.js';
 import * as G from './src/career.js';
 
 function run(i) {
@@ -35,12 +36,17 @@ test('Every event finishes, and a fixed seed repeats exactly', () => {
   for (const c of G.courses) assert.deepEqual(run(c.i), run(c.i));
 });
 
+function addPearlMist(s) {
+  const pearl = G.foundingStock().find((h) => h.id === 3);
+  s.horses.push(pearl);
+  return pearl;
+}
 function season() {
   const s = G.newSave();
   return [s, ...s.horses];
 }
-function finish(s, h, i = 0, place = 8, triggered = false) {
-  return G.settle(s, h, G.fixture(G.courses[i], s.week), place, 55, triggered);
+function finish(s, h, i = 0, place = 8, activated = []) {
+  return G.settle(s, h, G.fixture(G.courses[i], s.week), place, 55, activated);
 }
 function validate(s) {
   assert.deepEqual(G.validated(JSON.parse(JSON.stringify(s))), s);
@@ -150,7 +156,7 @@ test('Mandatory recovery persists through feeding and grooming. Idle and rest we
 test('Age, maturity, retirement and emergency runner. Retired horses can still breed', () => {
   const [s, h, b] = season();
   assert.equal(G.age(s, h), 3);
-  assert.deepEqual(s.horses.map((x) => G.left(s, x)), [96, 72, 96]);
+  assert.deepEqual(s.horses.map((x) => G.left(s, x)), [96, 72]);
   for (let i = 2; i <= 7; i++) {
     h.born = -i * 24;
     assert.equal(G.maturity(s, h), [1.25, 1.1, 1, 0.9, 0.65, 0][i - 2]);
@@ -262,7 +268,7 @@ test('Hidden abilities activate under race conditions, not at entry', () => {
     const c = G.courses[12],
       sim = new RaceSim({ runners: G.lineup(s, h, c), ...c, wet: true });
     const p = sim.player;
-    assert.equal(p.triggered, false);
+    assert.deepEqual(p.activated, []);
     p.speed = 15;
     p.d = 850;
     p.energy = 33;
@@ -271,10 +277,10 @@ test('Hidden abilities activate under race conditions, not at entry', () => {
     sim.horses[0].d = 854.8;
     sim.order.sort((a, b) => b.d - a.d);
     sim.step(1 / 60);
-    assert.ok(p.triggered, 'talent ' + ability);
+    assert.deepEqual(p.activated, [ability]);
     if (ability === 0) assert.ok(p.energy > 45);
     if (ability === 8) assert.equal(p.boostUntil, 3);
-    assert.equal(finish(s, h, 12, 2, p.triggered).discovery, true);
+    assert.deepEqual(finish(s, h, 12, 2, p.activated).discoveries, [ability]);
     assert.equal(h.known, true);
   }
 });
@@ -349,7 +355,8 @@ test('A Season Edition save preserves existing development and balances', () => 
   audit(converted);
 });
 test('Older active horses keep up to 12 weeks of grace once, without reviving retirees', () => {
-  const [s, h, b, m] = season();
+  const [s, h, b] = season();
+  const m = addPearlMist(s);
   s.version = 3;
   s.week = 100;
   s.upgrades = [1, 0, 1];
@@ -414,7 +421,7 @@ function develop(s, h, hits, weeks = G.left(s, h)) {
       for (let step = 0; step < 60 * 230 && sim.player.finish === null; step++) {
         sim.step(1 / 60, { up: true, burst: step === 310 || step === 1110 || step === 2190 });
       }
-      G.settle(s, h, c, sim.order.indexOf(sim.player) + 1, sim.player.finish, sim.player.triggered);
+      G.settle(s, h, c, sim.order.indexOf(sim.player) + 1, sim.player.finish, sim.player.activated);
     } else G.rest(s, h);
     G.awardMilestones(s);
   }
@@ -462,7 +469,8 @@ test('Only the portion of a drill inside the final 32 points slows down', () => 
   assert.equal(G.lineRate(12), 1);
 });
 test('Combining unrelated families lets a third-generation runner finish development', () => {
-  const [s, copper, midnight, pearl] = funded(30000);
+  const [s, copper, midnight] = funded(30000);
+  const pearl = addPearlMist(s);
   function found(h, stat) {
     h.lines.push(s.lines.length);
     s.lines.push({ id: h.id, name: h.name, stat });
@@ -558,7 +566,7 @@ test('Tied bids go to the rival with no debit, losing bids cannot be retried', (
   const l = G.lot(s, 0);
   assert.equal(G.bid(s, 0, l.rival).won, false);
   assert.equal(s.funds, s.book.opening);
-  assert.equal(s.horses.length, 3);
+  assert.equal(s.horses.length, 2);
   assert.equal(G.bid(s, 0, l.top), null);
   audit(s);
 });
@@ -589,7 +597,8 @@ test('Staff slots, expiry, recovery effects and optional renewal', () => {
   audit(s);
 });
 test('Breeding services require talent discovery or compatible genes, and bill the full fee once', () => {
-  const [s, h, b, m] = funded();
+  const [s, h, b] = funded();
+  const m = addPearlMist(s);
   assert.ok(G.planStop(h, b, 1));
   assert.ok(G.planStop(h, b, 2));
   assert.ok(G.planStop(m, b, 3));
@@ -663,6 +672,7 @@ test('Legend castings preserve records, require victories or retirement and char
 });
 test('Multi-year open racing keeps year totals and an 80-transaction rolling ledger', () => {
   const [s, h] = funded(0);
+  addPearlMist(s);
   for (const x of s.horses) x.born = -48;
   for (let i = 0; i < 88; i++) {
     finish(s, s.horses[i % 3], 0, (i % 8) + 1);
@@ -693,4 +703,228 @@ test('Partial steering works during a burst and releasing the stick restores cru
   for (let i = 0; i < 20; i++) sim.step(1 / 60);
   assert.equal(p.vx, 0);
   assert.equal(p.throttle, 0);
+});
+
+test('All 36 founding pairs can race, breed and reload with their own genes', () => {
+  const stock = G.foundingStock();
+  const mares = stock.filter((x) => x.sex === 'Mare');
+  const stallions = stock.filter((x) => x.sex === 'Stallion');
+  assert.equal(mares.length, 6);
+  assert.equal(stallions.length, 6);
+  assert.equal(new Set(stock.map((x) => x.ability)).size, 12);
+  assert.throws(() => G.newSave(1, 3));
+  assert.throws(() => G.newSave(2, 1));
+  assert.throws(() => G.newSave(1, 21));
+  for (const mare of mares) {
+    for (const stallion of stallions) {
+      const s = G.newSave(mare.id, stallion.id);
+      assert.deepEqual(s.horses, [mare, stallion]);
+      assert.equal(s.active, mare.id);
+      for (const h of s.horses) {
+        assert.equal(G.finishingRate(s, h), 1);
+        assert.equal(h.known, false);
+        assert.ok(G.talents[h.ability][2]);
+        assert.equal(G.cannotRace(s, h, G.courses[0]), '');
+      }
+      const child = G.breed(s, ...s.horses, 'Scout', () => 0.2);
+      assert.deepEqual(child.parents, [mare.id, stallion.id]);
+      assert.equal(child.ability, mare.ability);
+      assert.equal(child.secondary, stallion.ability);
+      assert.equal(child.secondaryKnown, false);
+      assert.equal(G.finishingRate(s, child), 0.15);
+      audit(s);
+    }
+  }
+});
+test('Version four careers with the original three horses retain their roster and discoveries', () => {
+  const [s, h] = season();
+  addPearlMist(s);
+  finish(s, h, 0, 1, [3]);
+  s.book.seed = 177;
+  delete s.book.saleTalents;
+  assert.ok(G.inspect(s, 0));
+  const old = structuredClone(s);
+  const loaded = G.validated(old);
+  assert.deepEqual(loaded, s);
+  assert.equal(loaded.horses[0].known, true);
+  assert.equal(loaded.horses.length, 3);
+  assert.equal(G.lot(loaded, 0).x.ability, T.legacy);
+  advanceTo(loaded, loaded.horses[0], 7);
+  assert.equal(loaded.book.saleTalents, 25);
+  for (const secondary of [h.ability, -1, T.crown, 26, '4']) {
+    assert.throws(() => G.validated({
+      ...s,
+      horses: [{ ...h, secondary, secondaryKnown: true }],
+    }));
+  }
+});
+test('Secondary talents pass across generations and paid services can guarantee a discovered one', () => {
+  const [s, a, b] = funded();
+  a.legend = true;
+  const child = G.breed(s, a, b, 'Blue', () => 0.24);
+  assert.equal(child.secondary, b.ability);
+  assert.equal(child.legend, true);
+  advanceTo(s, a, child.available + 1);
+  const stud = G.studs[0];
+  assert.ok(G.planStop(child, stud, 4));
+  assert.deepEqual(finish(s, child, 0, 3, [b.ability]).discoveries, [b.ability]);
+  assert.equal(child.known, false);
+  assert.equal(child.secondaryKnown, true);
+  const heir = G.breed(s, child, stud, 'Gold', () => 0.01, 4);
+  assert.ok(heir.mutation);
+  assert.equal(heir.ability, b.ability);
+  assert.equal(heir.known, true);
+  assert.equal(heir.secondary, stud.ability);
+  assert.equal(heir.legend, true);
+  assert.equal(G.breed(s, a, b, 'Solo', () => 0.25).secondary, null);
+  b.ability = a.ability;
+  assert.equal(G.breed(s, a, b, 'Twin', () => 0.2).secondary, null);
+  audit(s);
+});
+test('Strong Blood and Wild Card change inheritance odds in either slot', () => {
+  const [s, a, b] = funded();
+  assert.equal(G.pairing(a, b).damChance, 0.5);
+  a.secondary = T.strongBlood;
+  a.secondaryKnown = true;
+  b.ability = T.wildCard;
+  b.known = true;
+  assert.equal(G.pairing(a, b).damChance, 0.7);
+  assert.equal(G.pairing(a, b).mutationRate, 0.12);
+  assert.equal(G.breed(s, a, b, 'Sky', () => 0.6).ability, T.strongBlood);
+  assert.ok(G.breed(s, a, b, 'Sun', () => 0.1).mutation);
+  b.secondary = T.strongBlood;
+  b.secondaryKnown = true;
+  assert.equal(G.pairing(a, b).damChance, 0.5);
+  a.secondary = null;
+  assert.equal(G.pairing(a, b).damChance, 0.3);
+  assert.equal(G.breed(s, a, b, 'Fire', () => 0.4).ability, T.wildCard);
+  audit(s);
+});
+test('Sales and mutations draw from all 25 ordinary talents and never award Crown Fire', () => {
+  const [s] = season();
+  assert.equal(ordinary.length, 25);
+  const sales = new Set();
+  for (let i = 0; i < 500; i++) {
+    s.book.seed = i;
+    sales.add(G.lot(s, 0).x.ability);
+  }
+  assert.deepEqual(sales, new Set(ordinary));
+  for (let i = 0; i < ordinary.length; i++) {
+    const copy = structuredClone(s);
+    const rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, (i + 0.5) / ordinary.length];
+    const foal = G.breed(copy, ...copy.horses, 'Spark', () => rolls.shift() ?? 0.5);
+    assert.equal(foal.ability, ordinary[i]);
+    assert.equal(foal.legend, false);
+    assert.equal(foal.known, !G.talents[foal.ability][2]);
+    audit(copy);
+  }
+});
+test('Stable talents affect workouts, recovery, longevity and podium bonding in either slot', () => {
+  const [s, h, b] = season();
+  const base = G.workout(s, h, 0, false).gain;
+  h.secondary = T.learner;
+  assert.ok(G.workout(s, h, 0, false).gain > base);
+  h.secondary = T.recovery;
+  h.fatigue = 75;
+  G.rest(s, h);
+  assert.equal(h.fatigue, 34);
+  G.rest(s, b);
+  assert.equal(h.fatigue, 16);
+  h.secondary = T.champion;
+  const bond = h.bond;
+  finish(s, h, 0, 3);
+  assert.equal(h.bond, bond + 9);
+  h.secondary = T.developer;
+  for (const curve of ['Early', 'Balanced', 'Late', 'Enduring']) {
+    h.curve = curve;
+    h.born = s.week - (curve === 'Enduring' ? 8 : 7) * 24;
+    assert.equal(G.left(s, h), 24);
+    assert.ok(G.maturity(s, h) > 0);
+  }
+});
+
+function talentRace(ability, secondary = null, distance = 800, surface = 'Turf') {
+  const [s, h] = season();
+  Object.assign(h, { ability, secondary });
+  const runners = G.lineup(s, h, G.courses[0]);
+  const sim = new RaceSim({ runners, surface, distance, seed: 15 });
+  const p = sim.player;
+  const rival = sim.horses[0];
+  p.d = 100;
+  p.energy = 70;
+  p.speed = 17;
+  const step = () => {
+    sim.order.sort((a, b) => b.d - a.d);
+    sim.step(1 / 60);
+  };
+  return { s, h, sim, p, rival, step };
+}
+test('Both race talents can activate in the same step and are recorded only once at settlement', () => {
+  const { s, h, p, step } = talentRace(T.secondWind, T.ironLungs);
+  h.secondaryKnown = false;
+  p.d = 500;
+  step();
+  assert.equal(h.known, false);
+  assert.equal(h.secondaryKnown, false);
+  assert.ok(p.energy > 82);
+  step();
+  assert.ok(p.energy < 83);
+  assert.deepEqual(p.activated, [0, 1]);
+  assert.deepEqual(finish(s, h, 0, 1, p.activated).discoveries, [0, 1]);
+  assert.deepEqual(finish(s, h, 0, 1, p.activated).discoveries, []);
+  validate(s);
+});
+test('Race talents save energy only under their own conditions and can stack while drafting', () => {
+  function spent(id, second, distance, lane) {
+    const { p, rival, step } = talentRace(id, second, distance);
+    if (lane != null) {
+      rival.d = lane === 0 ? p.d + 6 : p.d;
+      rival.lane = p.lane + lane;
+    }
+    step();
+    return 70 - p.energy;
+  }
+  const base = spent(T.learner);
+  const close = (x, y) => assert.ok(Math.abs(x - y) < 1e-10);
+  close(spent(T.loneWolf), base * 0.9);
+  close(spent(T.marathon, null, 2000), base);
+  close(spent(T.marathon, null, 2400), base * 0.86);
+  close(spent(T.unshakeable), base);
+  close(spent(T.unshakeable, null, 800, 2), base * 0.92);
+  close(spent(T.slipstream), base);
+  close(spent(T.slipstream, T.ironLungs, 800, 0), base * 0.61 * 0.88 * 0.88);
+});
+test('Speed talents respect surface, field, distance, rail, turns and position entering the stretch', () => {
+  const rail = talentRace(T.rail, T.sureFooted);
+  rail.step();
+  assert.deepEqual(rail.p.activated, []);
+  rail.p.lane = -7;
+  rail.p.d = 400;
+  rail.step();
+  assert.deepEqual(rail.p.activated, [T.rail, T.sureFooted]);
+  const sprint = talentRace(T.sprint, T.versatile, 1000, 'Dirt');
+  const mile = talentRace(T.sprint, T.versatile, 1600);
+  for (const race of [sprint, mile]) {
+    race.p.speed = 0;
+    for (let i = 0; i < 6; i++) race.step();
+  }
+  assert.ok(sprint.p.speed > mile.p.speed);
+  assert.deepEqual(sprint.p.activated, [T.sprint, T.versatile]);
+  assert.deepEqual(mile.p.activated, []);
+  const strong = talentRace(T.giantKiller);
+  strong.step();
+  assert.deepEqual(strong.p.activated, []);
+  const elite = G.courses[8];
+  const sim = new RaceSim({ ...elite, runners: G.lineup(strong.s, strong.h, elite), seed: 88 });
+  sim.step(1 / 60);
+  assert.deepEqual(sim.player.activated, [T.giantKiller]);
+  for (const behind of [true, false]) {
+    const race = talentRace(T.comeback);
+    race.p.d = 500;
+    if (behind) for (const other of race.sim.horses) if (!other.player) other.d = 520;
+    race.step();
+    for (const other of race.sim.horses) if (!other.player) other.d = behind ? 470 : 520;
+    race.step();
+    assert.equal(race.p.activated.includes(T.comeback), behind);
+  }
 });

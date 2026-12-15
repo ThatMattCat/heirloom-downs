@@ -1,3 +1,6 @@
+import { T, talents, ordinary, hasTalent, talentIds, known } from './talents.js';
+export { talents };
+
 export const stats = ['speed', 'stamina', 'power', 'handling'];
 export const coats = [
   ['Chestnut', '#ad4b24', '#55200f'],
@@ -110,41 +113,32 @@ export const studs = [
 ];
 export const fees = [0, 750, 1500, 2400, 850, 1800, 1250, 1650];
 
-export const talents = [
-  ['Second Wind', 'Recovers 13 energy entering the last 300 m.'],
-  ['Iron Lungs', 'Uses 12% less energy while racing.'],
-  ['Lightning Break', 'Accelerates 24% faster out of the gate.'],
-  ['Slipstream Artist', 'Gains extra speed and saves energy when drafting.'],
-  ['Heart of a Champion', 'Finds extra speed within two lengths of a rival in the last 200 m.'],
-  ['Late Bloomer', 'Trains 24% faster from age five.'],
-  ['Natural Athlete', 'Has eight extra development points, within the genetic limits.'],
-  ['Mud Runner', 'Runs faster on wet dirt.'],
-  [
-    'Fighting Spirit',
-    'Surges for three seconds on being overtaken after the first 60 m, once per race.',
-  ],
-  ['Enduring Legacy', 'More reliably passes on the stronger genes in each pair.'],
-  [
-    'Crown Fire',
-    'Legendary · A stronger kick in the final 250 m, inherited from a Triple Crown winner.',
-  ],
-];
 const presets = {
-  1: [[94, 86, 88, 93], 340, 'Balanced', 3, 'Rr'],
-  2: [[99, 76, 96, 84], 336, 'Early', 2, 'Rr'],
-  3: [[82, 98, 83, 95], 340, 'Late', 0, 'RR'],
-  21: [[98, 81, 99, 82], 345, 'Early', 7, 'Rr'],
-  22: [[84, 99, 88, 98], 348, 'Enduring', 1, 'rr'],
-  23: [[98, 91, 96, 90], 352, 'Late', 9, 'Rr'],
-  24: [[86, 94, 92, 88], 337, 'Late', 5, 'RR'],
-  25: [[98, 83, 90, 90], 342, 'Balanced', 6, 'Rr'],
-  26: [[89, 85, 98, 92], 337, 'Early', 8, 'Rr'],
-  27: [[91, 98, 85, 96], 344, 'Enduring', 4, 'RR'],
+  1: [[94, 86, 88, 93], 340, 'Balanced', T.slipstream, 'Rr'],
+  2: [[99, 76, 96, 84], 336, 'Early', T.lightningBreak, 'Rr'],
+  3: [[82, 98, 83, 95], 340, 'Late', T.secondWind, 'RR'],
+  4: [[97, 79, 95, 86], 337, 'Early', T.sprint, 'RR'],
+  5: [[88, 89, 85, 98], 339, 'Balanced', T.rail, 'Rr'],
+  6: [[87, 93, 94, 83], 336, 'Enduring', T.loneWolf, 'RR'],
+  7: [[91, 92, 87, 88], 338, 'Late', T.comeback, 'Rr'],
+  8: [[89, 94, 85, 92], 338, 'Balanced', T.ironLungs, 'RR'],
+  9: [[93, 84, 83, 99], 338, 'Early', T.sureFooted, 'Rr'],
+  10: [[84, 96, 88, 91], 336, 'Enduring', T.giantKiller, 'Rr'],
+  11: [[95, 82, 93, 87], 337, 'Balanced', T.mudRunner, 'RR'],
+  12: [[90, 88, 96, 85], 340, 'Late', T.versatile, 'Rr'],
+  21: [[98, 81, 99, 82], 345, 'Early', T.mudRunner, 'Rr'],
+  22: [[84, 99, 88, 98], 348, 'Enduring', T.ironLungs, 'rr'],
+  23: [[98, 91, 96, 90], 352, 'Late', T.legacy, 'Rr'],
+  24: [[86, 94, 92, 88], 337, 'Late', T.lateBloomer, 'RR'],
+  25: [[98, 83, 90, 90], 342, 'Balanced', T.athlete, 'Rr'],
+  26: [[89, 85, 98, 92], 337, 'Early', T.fightingSpirit, 'Rr'],
+  27: [[91, 98, 85, 96], 344, 'Enduring', T.heart, 'RR'],
 };
 const round = (n) => Math.round(n * 10) / 10;
 export const sum = (h) => round(stats.reduce((a, k) => a + h[k], 0));
 export const spare = (h) => Math.max(0, round(h.limit - sum(h)));
-export const retirement = (h) => (h.curve === 'Enduring' ? 8 : 7);
+export const retirement = (h) =>
+  (h.curve === 'Enduring' ? 8 : 7) + Number(hasTalent(h, T.developer));
 export const age = (s, h, w = s.week) => (w < h.available ? 0 : Math.floor((w - h.born) / 24));
 const normalRetirement = (h) => h.born + retirement(h) * 24;
 const retirementWeek = (h) => h.graceUntil ?? normalRetirement(h);
@@ -188,14 +182,14 @@ export function maturity(s, h) {
     Late: [0.85, 0.9, 1.15, 1.2, 1, 0.75],
     Enduring: [1.12, 1, 0.94, 0.93, 0.85, 0.74, 0.48],
   };
-  return (rates[h.curve][a - 2] || 0) * (h.ability === 5 && a >= 5 ? 1.24 : 1);
+  return (rates[h.curve][a - 2] || 0) * (hasTalent(h, T.lateBloomer) && a >= 5 ? 1.24 : 1);
 }
 function initialize(h, genome) {
   const [caps, budget, curve, ability, pair] = presets[h.id] || [
     [92, 90, 88, 88],
     337,
     'Balanced',
-    4,
+    T.heart,
     'Rr',
   ];
   const genes = genome || { caps: [...caps], budget, curve, ability, pair };
@@ -206,7 +200,7 @@ function initialize(h, genome) {
     drillWeeks: [],
     lastSkill: -1,
     streak: 0,
-    known: [5, 6, 9].includes(genes.ability),
+    known: !talents[genes.ability][2],
     graded: 0,
     crowns: 0,
     series: {},
@@ -214,26 +208,43 @@ function initialize(h, genome) {
     mutation: '',
     lines: h.lines || [],
   });
+  if (h.secondary != null) h.secondaryKnown = !talents[h.secondary][2];
   h.limit = Math.min(
     genes.caps.reduce((a, b) => a + b, 0) - 10,
-    genes.budget + (genes.ability === 6 ? 8 : 0),
+    genes.budget + (hasTalent(h, T.athlete) ? 8 : 0),
   );
   return h;
 }
 studs.forEach((x) => initialize(x));
-export function newSave() {
+export function foundingStock() {
   const horses = [
     horse(1, 'Copper Sky', 'Mare', 0, 'Stalker', 'Turf', [70, 66, 64, 73], 2, 9, 45),
     horse(2, 'Midnight', 'Stallion', 1, 'Leader', 'Dirt', [73, 60, 74, 65], 1, 4, 36),
     horse(3, 'Pearl Mist', 'Mare', 2, 'Closer', 'Turf', [64, 77, 65, 69], 0, 11, 50),
+    horse(4, 'Ember Rose', 'Mare', 3, 'Leader', 'Dirt', [72, 61, 73, 64], 3, 3),
+    horse(5, 'Willow Wisp', 'Mare', 7, 'Stalker', 'Dirt', [67, 67, 62, 77], 1, 5),
+    horse(6, 'Golden Hour', 'Mare', 4, 'Leader', 'Turf', [65, 70, 72, 63], 0, 12),
+    horse(7, 'Night Song', 'Mare', 5, 'Closer', 'Dirt', [69, 71, 66, 67], 2, 15),
+    horse(8, 'Longshore', 'Stallion', 2, 'Closer', 'Turf', [64, 74, 65, 68], 2, 3),
+    horse(9, 'Bracken', 'Stallion', 3, 'Stalker', 'Turf', [70, 65, 62, 76], 0, 5),
+    horse(10, 'Atlas', 'Stallion', 5, 'Closer', 'Dirt', [63, 74, 67, 66], 1, 11),
+    horse(11, 'Red River', 'Stallion', 0, 'Leader', 'Dirt', [71, 62, 72, 67], 3, 9),
+    horse(12, 'Solstice', 'Stallion', 4, 'Stalker', 'Turf', [68, 66, 75, 64], 2, 4),
   ];
   horses[1].born = -96;
-  horses.forEach((x) => initialize(x));
+  return horses.map((x) => initialize(x));
+}
+export function newSave(mareId = 1, stallionId = 2) {
+  const stock = foundingStock();
+  const mare = stock.find((x) => x.id === mareId && x.sex === 'Mare');
+  const stallion = stock.find((x) => x.id === stallionId && x.sex === 'Stallion');
+  if (!mare || !stallion) throw Error('Choose one founding mare and one founding stallion.');
+  const horses = [mare, stallion];
   return {
     version: 4,
     book: newBook(),
     horses,
-    active: 1,
+    active: mare.id,
     week: 0,
     funds: 2500,
     silk: 0,
@@ -255,7 +266,7 @@ export const KEY = 'heirloom.downs.career.4';
 const oldKey = 'heirloom.downs.career.1';
 function migrate(s) {
   const roster = [...s.horses].sort((a, b) => a.id - b.id);
-  const founders = newSave().horses;
+  const founders = foundingStock().slice(0, 3);
   for (const x of roster) {
     const p = x.parents.map((id) => [...roster, ...studs].find((z) => z.id === id));
     const old = x.training || 0;
@@ -377,6 +388,7 @@ export function validated(x) {
     ![b.ledger, b.styles, b.inspected, b.honours].every(Array.isArray) ||
     !b.styles.includes(b.style) ||
     !b.styles.every((i) => designs[i]) ||
+    (b.saleTalents != null && ![10, ordinary.length].includes(b.saleTalents)) ||
     !b.lots ||
     !b.yearlies ||
     (b.booking && !shows[b.booking.tier]) ||
@@ -406,7 +418,12 @@ export function validated(x) {
       h.sessions > 3 ||
       !(h.fatigue >= 0 && h.fatigue <= 100) ||
       !['Early', 'Balanced', 'Late', 'Enduring'].includes(h.curve) ||
-      !talents[h.ability] ||
+      !ordinary.includes(h.ability) ||
+      typeof h.known !== 'boolean' ||
+      (h.secondary != null &&
+        (!ordinary.includes(h.secondary) ||
+          h.secondary === h.ability ||
+          typeof h.secondaryKnown !== 'boolean')) ||
       !h.series ||
       !h.lines.every((i) => x.lines[i]) ||
       h.parents.some((id) => !ids.has(id)) ||
@@ -446,12 +463,10 @@ export function load() {
       localStorage.getItem('heirloom.downs.career.2') ||
       localStorage.getItem(oldKey);
     if (saved) return validated(JSON.parse(saved));
-    const s = newSave();
-    store(s);
-    return s;
   } catch {
-    return newSave();
+    // Leave the previous save untouched until a new career is confirmed.
   }
+  return null;
 }
 export function store(career) {
   try {
@@ -492,11 +507,13 @@ export function build(s, i) {
   s.upgrades[i] = 1;
   return true;
 }
+const extraRecovery = (h) => (hasTalent(h, T.recovery) ? 6 : 0);
 export function advance(s, active = null) {
   const rehab = hired(s, 1);
   s.week++;
   if (s.week % 6 === 0) {
     s.book.inspected = [];
+    s.book.saleTalents = ordinary.length;
     s.book.lots = {};
     s.book.booking = null;
   }
@@ -504,7 +521,7 @@ export function advance(s, active = null) {
   for (let h of s.horses) {
     if (h !== active) {
       h.energy = clamp(h.energy + 18 + 12 * s.upgrades[2]);
-      h.fatigue = clamp(h.fatigue - 12 - 6 * s.upgrades[2] - (rehab ? 5 : 0));
+      h.fatigue = clamp(h.fatigue - 12 - extraRecovery(h) - 6 * s.upgrades[2] - (rehab ? 5 : 0));
       h.recovering = false;
     }
     if (h.available === s.week) matured.push(h);
@@ -513,7 +530,7 @@ export function advance(s, active = null) {
 }
 export function rest(s, h) {
   h.energy = clamp(h.energy + 50 + 12 * s.upgrades[2]);
-  h.fatigue = clamp(h.fatigue - 35 - 6 * s.upgrades[2] - (hired(s, 1) ? 15 : 0));
+  h.fatigue = clamp(h.fatigue - 35 - extraRecovery(h) - 6 * s.upgrades[2] - (hired(s, 1) ? 15 : 0));
   h.recovering = false;
   return advance(s, h);
 }
@@ -560,8 +577,8 @@ export function stop(s, h) {
 export const finalPoints = 32;
 export const lineRate = (count) => Math.min(100, 15 + 8 * count) / 100;
 export function finishingRate(s, h) {
-  // The three older starters have shorter racing careers.
-  if (h.id <= 3) return 1;
+  // The founding horses have shorter racing careers.
+  if (h.id >= 1 && h.id <= 12) return 1;
   const inherited = h.lines.filter((n) => s.lines[n].id !== h.id);
   return lineRate(inherited.length);
 }
@@ -593,6 +610,7 @@ export function workout(s, h, i, heavy, hits = 3) {
     (heavy ? 1.32 : 1) *
     (0.37 + 0.21 * clamp(hits, 0, 3)) *
     (1 + 0.12 * s.upgrades[0]) *
+    (hasTalent(h, T.learner) ? 1.12 : 1) *
     (hired(s, 0) ? 1.1 : 1);
   // The current week and the previous five form a rolling window per horse.
   const wait = h.drillWeeks.length === 2 ? Math.max(0, h.drillWeeks[0] + 6 - s.week) : 0;
@@ -655,8 +673,13 @@ export function pairing(a, b) {
   );
   const silver = [a, b].reduce((p, h) => p * ([...h.pair].filter((x) => x === 'r').length / 2), 1);
   const lines = [...new Set([...a.lines, ...b.lines])];
-  return { close, related, score, bonus, penalty, forecast, silver, lines };
+  const mutationRate = [a, b].some((h) => hasTalent(h, T.wildCard)) ? 0.12 : 0.06;
+  const strongDam = hasTalent(a, T.strongBlood);
+  const strongSire = hasTalent(b, T.strongBlood);
+  const damChance = strongDam === strongSire ? 0.5 : strongDam ? 0.7 : 0.3;
+  return { close, related, score, bonus, penalty, forecast, silver, lines, mutationRate, damChance };
 }
+export const secondaryChance = 0.25;
 export function feeFor(b, plan = 0) {
   return 650 + fees[studs.indexOf(b) + 1] + plans[plan][1];
 }
@@ -689,21 +712,23 @@ export function breed(s, a, b, name, random = Math.random, plan = 0) {
   const lines = m.lines;
   const caps = m.forecast.map((v, i) => {
     const donor = a.caps[i] > b.caps[i] ? a : b;
-    return clamp(v + roll(7) - 3 + (donor.ability === 9 ? 2 : 0), 70, 100);
+    return clamp(v + roll(7) - 3 + (hasTalent(donor, T.legacy) ? 2 : 0), 70, 100);
   });
-  let pair = choice(...a.pair) + choice(...b.pair),
-    ability = choice(a.ability, b.ability),
-    mutation = '';
+  let pair = choice(...a.pair) + choice(...b.pair);
+  const [, , , source, slot] = plans[plan];
+  const fromDam = source ? source === 'dam' : random() < m.damChance;
+  const parent = fromDam ? a : b;
+  const pool = talentIds(parent);
+  let ability = slot ? parent[slot] : pool.length === 1 ? pool[0] : pool[roll(pool.length)];
+  let mutation = '';
   let coat = pair === 'rr' ? 6 : choice(a.color === 6 ? 2 : a.color, b.color === 6 ? 2 : b.color);
-  if (random() < 0.06) {
+  if (random() < m.mutationRate) {
     const i = roll(4);
     caps[i] = Math.min(100, caps[i] + 4);
-    ability = roll(10);
+    if (!slot) ability = ordinary[roll(ordinary.length)];
     coat = choice(4, 7);
     mutation = 'Rare variation · ' + ['Speed', 'Stamina', 'Power', 'Agility'][i] + ' potential';
   }
-  if (plan === 1) ability = a.ability;
-  if (plan === 2) ability = b.ability;
   if (plan === 3) {
     pair = 'rr';
     coat = 6;
@@ -734,12 +759,15 @@ export function breed(s, a, b, name, random = Math.random, plan = 0) {
     choice(a.socks, b.socks),
     42,
   );
-  initialize(x, { caps, budget, curve: choice(a.curve, b.curve), ability, pair });
+  const curve = choice(a.curve, b.curve);
+  const other = talentIds(fromDam ? b : a).filter((id) => id !== ability);
+  const secondary = other.length && random() < secondaryChance ? other[roll(other.length)] : null;
+  initialize(x, { caps, budget, curve, ability, secondary, pair });
   while (sum(x) > x.limit) {
     const key = stats.reduce((a, b) => (x[a] > x[b] ? a : b));
     x[key]--;
   }
-  if (plan === 1 || plan === 2) x.known = true;
+  if (slot) x.known = true;
   Object.assign(x, {
     mutation,
     lines,
@@ -922,7 +950,7 @@ export function lineup(s, h, c) {
     return { ...rival, player: false, silk: others.shift(), number: i + 1 };
   });
 }
-export function settle(s, h, c, place, time, triggered = false) {
+export function settle(s, h, c, place, time, activated = []) {
   if (cannotRace(s, h, c) || !Number.isInteger(place) || place < 1 || place > 8 || !(time > 0))
     throw Error('Invalid finish');
   let prize = Math.round(c.purse * [1, 0.65, 0.45, 0.33, 0.26, 0.22, 0.18, 0.15][place - 1]),
@@ -953,14 +981,18 @@ export function settle(s, h, c, place, time, triggered = false) {
     h.podiums++;
     if (c.grade.startsWith('Grade') || c.i === 8) h.graded++;
   }
-  h.bond = clamp(h.bond + (place <= 3 ? 5 : 3));
+  const podiumBond = hasTalent(h, T.champion) ? 9 : 5;
+  h.bond = clamp(h.bond + (place <= 3 ? podiumBond : 3));
   h.energy = clamp(h.energy - (hired(s, 2) ? 27 : 35));
   h.fatigue = clamp(h.fatigue + (hired(s, 2) ? 20 : 25));
   h.recovering = h.fatigue >= 90;
   const earned = Math.min(2, 3 - h.sessions);
   h.sessions += earned;
-  const discovery = triggered && !h.known;
-  if (triggered) h.known = true;
+  const discoveries = talentIds(h).filter((id) => activated.includes(id) && !known(h, id));
+  for (const id of discoveries) {
+    if (id === h.ability) h.known = true;
+    else h.secondaryKnown = true;
+  }
   let pb = !c.hosted && (!s.times[c.i] || s.times[c.i] > time);
   if (pb) s.times[c.i] = time;
   if (!c.hosted) s.best[c.i] = Math.min(s.best[c.i] || 9, place);
@@ -968,7 +1000,7 @@ export function settle(s, h, c, place, time, triggered = false) {
   s.log = s.log.slice(0, 50);
   const grown = advance(s, h);
   s.selected = featured(s, h).i;
-  return { prize, first, pb, place, time, grown, earned, discovery, crown, stars };
+  return { prize, first, pb, place, time, grown, earned, discoveries, crown, stars };
 }
 
 // The estate book records all in-game spending and income, including old facilities.
@@ -984,6 +1016,7 @@ export function newBook(balance = 2500) {
     styles: [0],
     style: 0,
     inspected: [],
+    saleTalents: ordinary.length,
     lots: {},
     booking: null,
     honours: [],
@@ -1036,14 +1069,21 @@ export function hire(s, i) {
 }
 export const plans = [
   ['Standard pairing', 0, 'Inherited traits and rare mutations as usual.'],
-  ['Dam’s talent', 2800, 'Pass down the mare’s discovered talent.'],
-  ['Sire’s talent', 2800, 'Pass down the stallion’s discovered talent.'],
+  ['Dam’s primary', 2800, 'Guarantee the mare’s primary talent.', 'dam', 'ability'],
+  ['Sire’s primary', 2800, 'Guarantee the stallion’s primary talent.', 'sire', 'ability'],
   ['Silver selection', 4250, 'Select two recessive coat alleles from eligible parents.'],
+  ['Dam’s secondary', 2800, 'Make the mare’s secondary talent the foal’s primary.', 'dam', 'secondary'],
+  ['Sire’s secondary', 2800, 'Make the stallion’s secondary talent the foal’s primary.', 'sire', 'secondary'],
 ];
 export function planStop(a, b, p) {
   if (!plans[p]) return 'Invalid plan';
-  if ((p === 1 && !a.known) || (p === 2 && !b.known && !studs.includes(b)))
-    return 'Discover this parent’s talent first.';
+  const [, , , source, slot] = plans[p];
+  if (source) {
+    const parent = source === 'dam' ? a : b;
+    if (parent[slot] == null) return 'This parent has no secondary talent.';
+    if (!known(parent, parent[slot]) && !studs.includes(parent))
+      return 'Discover this parent’s talent first.';
+  }
   if (p === 3 && (!a.pair.includes('r') || !b.pair.includes('r')))
     return 'Both parents must carry silver.';
   return '';
@@ -1206,7 +1246,8 @@ export function lot(s, i) {
     roll(16),
     30,
   );
-  const ability = roll(10);
+  // Keep the original ten-talent draw for a sale already in progress on upgrade.
+  const ability = ordinary[roll(s.book.saleTalents ?? 10)];
   initialize(x, {
     caps,
     budget: [329, 344, 357][i] + roll(8),

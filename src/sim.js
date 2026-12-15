@@ -1,3 +1,5 @@
+import { T, talentIds } from './talents.js';
+
 // Deterministic, fixed-step racing. Positions are arc length on the centre line
 // and signed offset from it. The rendered course uses these same coordinates.
 const { min, max, abs, sin } = Math;
@@ -59,14 +61,14 @@ function makeRunner(r, index, distance, surface, rand, wet) {
     (r.player ? 0.03 : -0.09 + (rand() - 0.5) * 0.4);
   const push = 1.75 + (power - 65) * 0.008;
   return {
-    ability: r.ability,
-    hidden: !r.known,
+    talents: r.ability == null ? [] : talentIds(r),
+    activated: [],
+    offSurface: r.preferred !== surface,
     legend: r.legend,
     wet: wet && surface === 'Dirt',
-    triggered: false,
+    stretchEntered: false,
     boostUntil: 0,
     lastRank: 0,
-    firstKick: false,
     index,
     name: r.name,
     player: !!r.player,
@@ -174,6 +176,11 @@ export class RaceSim {
     this.surface = surface;
     this.rand = random(seed);
     this.horses = runners.map((r, i) => makeRunner(r, i, distance, surface, this.rand, wet));
+    const ratings = runners.map((r) =>
+      Math.round(((r.speed ?? 65) + (r.stamina ?? 65) + (r.power ?? 65) + (r.handling ?? 65)) / 4),
+    );
+    const average = ratings.reduce((a, b) => a + b, 0) / ratings.length;
+    this.horses.forEach((h, i) => (h.underdog = ratings[i] < average));
     this.player = this.horses.find((h) => h.player);
     this.order = this.horses.slice();
     this.physical = this.horses.slice();
@@ -247,51 +254,92 @@ export class RaceSim {
           : h.drafting
             ? 0.3
             : 0.09;
-      let talent = 0;
-      if (h.finish === null) {
+      let talent = 0,
+        drain = 1,
+        acceleration = 1;
+      if (h.finish === null && h.talents.length) {
         const position = order.indexOf(h) + 1;
-        switch (h.ability) {
-          case 0:
-            if (!h.triggered && remaining <= 300) {
+        for (const id of h.talents) {
+          const seen = h.activated.includes(id);
+          switch (id) {
+            case T.secondWind:
+              if (seen || remaining > 300) continue;
               h.energy = min(100, h.energy + 13);
-              h.triggered = true;
-            }
-            break;
-          case 1:
-            if (h.speed > 1) h.triggered = true;
-            break;
-          case 2:
-            if (h.speed > 0) h.triggered = true;
-            break;
-          case 3:
-            if (h.drafting) {
-              h.triggered = true;
-              talent = 0.24;
-            }
-            break;
-          case 4:
-            if (remaining <= 200 && horses.some((o) => o !== h && abs(o.d - h.d) < 5)) {
-              h.triggered = true;
-              talent = 0.54;
-            }
-            break;
-          case 7:
-            if (h.wet) {
-              talent = 0.55;
-              h.triggered = true;
-            }
-            break;
-          case 8:
-            if (!h.triggered && h.d > 60 && position > h.lastRank && h.lastRank) {
-              h.triggered = true;
-              h.boostUntil = time + 3;
-            }
-            if (time < h.boostUntil) talent = 1.15;
-            break;
+              break;
+            case T.ironLungs:
+              drain *= 0.88;
+              if (h.speed <= 1) continue;
+              break;
+            case T.lightningBreak:
+              if (h.speed < 13) acceleration *= 1.24;
+              if (h.speed <= 0) continue;
+              break;
+            case T.slipstream:
+              if (!h.drafting) continue;
+              talent += 0.24;
+              drain *= 0.88;
+              break;
+            case T.heart:
+              if (remaining > 200 || !horses.some((o) => o !== h && abs(o.d - h.d) < 5)) continue;
+              talent += 0.54;
+              break;
+            case T.mudRunner:
+              if (!h.wet) continue;
+              talent += 0.55;
+              break;
+            case T.fightingSpirit:
+              if (!seen && h.d > 60 && h.lastRank && position > h.lastRank) h.boostUntil = time + 3;
+              if (time >= h.boostUntil) continue;
+              talent += 1.15;
+              break;
+            case T.rail:
+              if (h.speed <= 9 || h.lane > -RAIL + 1.5) continue;
+              talent += 0.2;
+              break;
+            case T.loneWolf:
+              if (h.speed <= 9 || position !== 1 || order[1]?.d === h.d) continue;
+              drain *= 0.9;
+              break;
+            case T.giantKiller:
+              if (!h.underdog) continue;
+              talent += 0.24;
+              break;
+            case T.marathon:
+              if (distance <= 2000) continue;
+              drain *= 0.86;
+              break;
+            case T.sprint:
+              if (distance > 1000) continue;
+              acceleration *= 1.15;
+              break;
+            case T.sureFooted:
+              if (!h.turn || h.speed <= 9) continue;
+              talent += h.turn * h.turnLoss * 0.5;
+              break;
+            case T.unshakeable:
+              if (h.speed <= 9 || !horses.some((o) =>
+                o !== h && abs(o.d - h.d) < 2.5 && abs(o.lane - h.lane) < 3.5
+              )) continue;
+              drain *= 0.92;
+              break;
+            case T.comeback:
+              if (remaining > 300 || (!seen && (h.stretchEntered || position <= horses.length / 2)))
+                continue;
+              talent += 0.64;
+              break;
+            case T.versatile:
+              if (!h.offSurface) continue;
+              talent += 0.19;
+              break;
+            default:
+              continue;
+          }
+          if (!seen) h.activated.push(id);
         }
+        h.stretchEntered = remaining <= 300;
         h.lastRank = position;
-        if (h.legend && remaining <= 250) talent += 0.42;
       }
+      if (h.legend && remaining <= 250) talent += 0.42;
       const boost = h.surge > 0 ? h.kick : 0;
       const desired =
         h.cruise +
@@ -309,9 +357,9 @@ export class RaceSim {
         h.finish !== null ? max(5, 16 - (time - h.finish) * 1.4) : time < reaction ? 0 : desired;
       const accel =
         h.speed < 13
-          ? (h.accel + urge * 0.63 + boost * 0.45) * (h.ability === 2 ? 1.24 : 1)
+          ? h.accel + urge * 0.63 + boost * 0.45
           : 1.7 + boost * 0.6 + urge * 0.48;
-      h.speed = approach(h.speed, target, (target > h.speed ? accel : 3.65) * dt);
+      h.speed = approach(h.speed, target, (target > h.speed ? accel * acceleration : 3.65) * dt);
       // A short inside line saves ground. Some of that gain is spent on
       // the tighter turn. Changing lanes also costs a little forward speed.
       const scale = 1 + h.turn * h.lane * 0.004;
@@ -330,10 +378,10 @@ export class RaceSim {
         const spend =
           (h.baseDrain + h.pressDrain * urge + 0.034 * abs(h.vx)) *
           (h.drafting ? (h.stalker ? 0.61 : 0.72) : 1) *
-          (h.blocked ? 0.76 : 1);
+          (h.blocked ? 0.76 : 1) * drain;
         const breath = clamp((12 - h.energy) * 0.35) * (1 - urge) * (1 - ease);
         h.energy = clamp(h.energy + (ease * 1.83 + breath - spend) * dt, 0, 100);
-        h.pressMeters = (max(0, h.energy - 6) * (h.cruise + h.push)) / (h.pressDrain + h.baseDrain);
+        h.pressMeters = (max(0, h.energy - 6) * (h.cruise + h.push)) / ((h.pressDrain + h.baseDrain) * drain);
       }
       h.effort = h.finish !== null ? 0.12 : clamp(0.43 + h.throttle * 0.35 + (boost ? 0.34 : 0));
     }

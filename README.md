@@ -2,6 +2,12 @@
 
 Open docs/index.html directly in a recent WebGL 2 browser. The game contains the renderer, meshes, procedural scenery, typefaces, icons and synthesized effects. It can run without a network or a local server. Click once to allow sound.
 
+## Founding stock
+
+Choose one of six mares and one of six stallions. Compare their attributes, preferred surfaces, racing styles, maturity and hidden talent clues. Pick a stallion to preview compatibility, then use **Mares** to reconsider or **Start career** to commit. Both horses can race and breed immediately. You start with 2,500 coins.
+
+Existing careers open with their original horses. Use **Settings → Start a new career** to try a different pair. You can cancel before confirming replacement. Export a copy first to keep both careers.
+
 ## First race
 
 Select Copper Sky, choose Race Day, enter the Clover Sprint and press Start race. Hold W or the up arrow from the gate to urge your horse. Leave space to pass. Tap Space for one of three bursts, with a six-second recovery between starts. Podiums qualify your horse for harder races. On long runs, cruise early and save energy for the closing stretch.
@@ -68,13 +74,20 @@ Win the Meadow Cup in week 6, Orchard Classic in week 12 and Copper Crown in wee
 
 ## Breeding and retirement
 
-Horses mature on Early, Balanced, Late or Enduring curves. Retirement comes at seven, or eight for an Enduring horse. Retired horses remain breeding parents. If all horses retire, open Race Day to recruit a free replacement mare. Foals race at age two after a compressed juvenile period lasting two additional weeks after pairing.
+Horses mature on Early, Balanced, Late or Enduring curves. Retirement comes at seven, or eight for an Enduring horse. Late Developer adds one year to either career. Retired horses remain breeding parents. If all horses retire, open Race Day to recruit a free replacement mare. Foals race at age two after a compressed juvenile period lasting two additional weeks after pairing.
 
-Parents pass on their genetic ceilings. Training does not change those genes. The barn previews compatibility and potential. Direct descendants and siblings cannot pair. Shared distant ancestry lowers ceilings and the total budget. Silver requires two recessive alleles. Rare mutations occur in six percent of births. A horse can found a line after three wins. Each inherited line grants three starting points in its chosen skill, capped at six per skill and subject to genetic limits.
+Parents pass on their genetic ceilings. Training does not change those genes. The barn previews compatibility and potential. Direct descendants and siblings cannot pair. Shared distant ancestry lowers ceilings and the total budget. Silver requires two recessive alleles. A horse can found a line after three wins. Each inherited line grants three starting points in its chosen skill, capped at six per skill and subject to genetic limits.
 
-The three older starters train at their usual rates. For every other horse, including auction purchases and replacement runners, the final 32 points of the shared budget train at 15% of the usual rate plus 8 percentage points per distinct inherited line, up to 100%. A horse with two lines trains those points at 31%. Founding a line helps future offspring only. Check the breeding barn for the projected rate before choosing a pair.
+Founding horses train at their usual rates. For every other horse, including auction purchases and replacement runners, the final 32 points of the shared budget train at 15% of the usual rate plus 8 percentage points per distinct inherited line, up to 100%. A horse with two lines trains those points at 31%. Founding a line helps future offspring only. Check the breeding barn for the projected rate before choosing a pair.
 
-Innate talents can change the launch, drafting, stamina use, finishing kick, wet dirt performance, training or inheritance. Race talents are revealed on activation and recorded after a finish. The replay is available until you return to the stable.
+### Talents
+
+There are 25 ordinary talents and one legendary talent, Crown Fire. A horse can have two different ordinary talents and Crown Fire at the same time. Stable talents are visible from birth. Follow each race clue in the horse profile, then finish the race to keep the discovery. Both talents can activate in the same race. The replay is available until you return to the stable.
+
+- **Primary** — Each parent normally has a 50% chance to supply the talent. If just one has Strong Blood, its chance rises to 70%. Either of that parent’s talents is equally likely. A paid service can guarantee any discovered talent as the foal’s primary, including a secondary talent.
+- **Secondary** — The foal has a 25% chance to inherit a different talent from the other parent if one is available. For example, Pearl Mist and Longshore can produce a foal with both Second Wind and Iron Lungs.
+- **Rare variation** — The usual chance is 6%, or 12% if either parent has Wild Card. A mutation boosts one genetic ceiling within its limit and can change the coat and primary talent. A guaranteed breeding service still applies.
+- **Legendary** — Crown Fire passes to all future offspring of a carrier. It can’t appear through a mutation or auction.
 
 ## Saves and upgrades
 

@@ -2,6 +2,10 @@
 
 The first generation should be able to win races, establish bloodlines and fund a better start for its foals. A horse can do all three with development points left at retirement. Spending every point is a longer-term goal for a favourite horse. Each horse has a total budget below the sum of its four ceilings, so players still choose where to specialise.
 
+## Founding horses
+
+A new stable starts with one mare and one stallion. Each of the twelve candidates has a different hidden race talent. Starting attribute totals range from 270 to 275 and development budgets from 336 to 340. The pair shares the same calendar and starting balance across all 36 choices. Compatibility uses the breeding barn formula, so a pair with complementary strengths can improve the foal’s ceilings.
+
 ## What a win buys
 
 A new estate starts with 2,500 coins. The first Clover Sprint win pays 850, plus 250 for a first win at that event and 250 each for On the board and First ribbon. That leaves **4,100 coins**. The old prices covered two permanent buildings immediately. The new prices let the player buy the orchard or save toward a larger investment.
@@ -15,7 +19,7 @@ A new estate starts with 2,500 coins. The first Clover Sprint win pays 850, plus
 
 Staff prices and purses stay the same. Four six-week contracts cost 5,800 for the physiotherapist, 6,600 for the exercise rider or 8,400 for the travelling groom. An occasional hire can help before the stable can afford a building. Free rest, open races, drills for any finish and a replacement mare when all runners retire keep an empty wallet playable.
 
-In a 24-week Clover Sprint check with no spending, grooming or training, alternating Copper Sky with rest yielded 11 wins in 12 starts and a balance of 13,403. Rotating all three starters yielded 22 wins in 24 starts and 23,136. That rotation could afford all buildings after week 19, previously week 6. This is a check on easy race income. Graded purses and the 6,000 Triple Crown bonus can bring purchases forward.
+In an earlier 24-week Clover Sprint check with the original three-horse roster with no spending, grooming or training, alternating Copper Sky with rest yielded 11 wins in 12 starts and a balance of 13,403. Rotating all three horses yielded 22 wins in 24 starts and 23,136. That rotation could afford all buildings after week 19, previously week 6. This is a check on easy race income. Graded purses and the 6,000 Triple Crown bonus can bring purchases forward.
 
 ## Training one horse
 
@@ -29,7 +33,7 @@ This targets rapid gains while leaving small improvements on highly developed or
 
 ## Racing careers and bloodlines
 
-Most horses retire on their seventh birthday. Enduring horses retire at eight. Race speed is unchanged. Midnight starts at age four on the Early curve with **72 weeks** left. Copper Sky and Pearl Mist start at three with **96 weeks**. A two-year-old starts with **120 weeks**, or **144** if Enduring. All horses age together.
+Most horses retire on their seventh birthday. Enduring horses retire at eight. Late Developer adds another 24 weeks. Midnight starts at age four on the Early curve with **72 weeks** left. Copper Sky and Pearl Mist start at three with **96 weeks**. A two-year-old starts with **120 weeks**, or **144** if Enduring. All horses age together.
 
 Horses pass on genetic potential. Training a parent does not change that potential. Three wins let each parent found a line in its profile. Each distinct line passes on three starting points in the chosen skill, up to six per skill within genetic limits. In later generations a winner can add another line alongside inherited ones. After two speed lines, for example, a stamina line offers more than another speed line. Pairing unrelated families also avoids the shared-ancestry penalty.
 
@@ -37,7 +41,7 @@ This gives a player a reason to race both parents, even if they never use their 
 
 ## The final 32 development points
 
-Copper Sky, Midnight and Pearl Mist keep their existing training pace. All other horses have a longer stretch of advanced training, including auction and rescue horses. A drill earns the usual gain until 32 points remain in the shared budget. Multiply any gain beyond that boundary by 15% plus 8 percentage points per distinct inherited bloodline, capped at 100%. Apply this after the six-week slowdown and before the minimum gain, ceilings and rounding. A horse’s own line only helps future descendants.
+Every founding horse keeps the original starters’ training pace. All other horses have a longer stretch of advanced training, including auction and rescue horses. A drill earns the usual gain until 32 points remain in the shared budget. Multiply any gain beyond that boundary by 15% plus 8 percentage points per distinct inherited bloodline, capped at 100%. Apply this after the six-week slowdown and before the minimum gain, ceilings and rounding. A horse’s own line only helps future descendants.
 
 This applies to future workouts in existing careers. Earned stats, ceilings, budgets and retirement dates stay intact.
 
