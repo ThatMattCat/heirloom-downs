@@ -234,15 +234,43 @@ export function foundingStock() {
   horses[1].born = -96;
   return horses.map((x) => initialize(x));
 }
-export function newSave(mareId = 1, stallionId = 2) {
+const founderStats = new Map(foundingStock().map((h) => [h.id, stats.map((k) => h[k])]));
+export const isFounder = (h) => founderStats.has(h.id);
+
+// Each entry describes a successful choice. The verifier repeats the choices
+// against a fresh career, including the original state of every new horse.
+function record(s, ...action) {
+  s.journal?.actions.push(action);
+}
+
+function register(s, h, source) {
+  if (!s.journal) {
+    h.startStats = stats.map((k) => h[k]);
+    return;
+  }
+  s.journal.origins.push({
+    source, week: s.week, id: h.id, name: h.name, sex: h.sex,
+    generation: h.generation, parents: [...h.parents], lines: [...h.lines],
+    born: h.born, available: h.available, stats: stats.map((k) => h[k]),
+    caps: [...h.caps], budget: h.budget, limit: h.limit, curve: h.curve,
+    ability: h.ability, secondary: h.secondary ?? null, legend: h.legend,
+    mutation: h.mutation, pair: h.pair, color: h.color, blaze: h.blaze,
+    socks: h.socks, style: h.style, preferred: h.preferred,
+  });
+}
+
+export const RULES = 3;
+export function newSave(mareId = 1, stallionId = 2, seed) {
   const stock = foundingStock();
   const mare = stock.find((x) => x.id === mareId && x.sex === 'Mare');
   const stallion = stock.find((x) => x.id === stallionId && x.sex === 'Stallion');
   if (!mare || !stallion) throw Error('Choose one founding mare and one founding stallion.');
   const horses = [mare, stallion];
-  return {
-    version: 4,
-    book: newBook(),
+  const book = newBook(2500, seed);
+  const s = {
+    version: 5,
+    book,
+    journal: { rules: RULES, founders: [mareId, stallionId], seed: book.seed, origins: [], actions: [] },
     horses,
     active: mare.id,
     week: 0,
@@ -260,9 +288,11 @@ export function newSave(mareId = 1, stallionId = 2) {
     totals: { starts: 0, wins: 0, runs: 0, foals: 0, prizes: 0 },
     options: { muted: false, quality: 'Auto', camera: 0, tips: true },
   };
+  for (const h of horses) register(s, h, 'founder');
+  return s;
 }
 
-export const KEY = 'heirloom.downs.career.4';
+export const KEY = 'heirloom.downs.career.5';
 const oldKey = 'heirloom.downs.career.1';
 function migrate(s) {
   const roster = [...s.horses].sort((a, b) => a.id - b.id);
@@ -314,19 +344,36 @@ function migrate(s) {
 export function validated(x) {
   if (
     !x ||
-    ![1, 2, 3, 4].includes(x.version) ||
+    ![1, 2, 3, 4, 5].includes(x.version) ||
     !Array.isArray(x.horses) ||
     x.horses.length > 5000 ||
     !x.horses.some((h) => h.id === x.active) ||
     !courses[x.selected]
   )
     throw Error('Wrong format');
-  function safe(obj) {
+  function safe(obj, depth = 0) {
+    if (depth > 16) throw Error('Save nested too deeply');
     if (typeof obj === 'string' && (/[<>"&]/.test(obj) || obj.length > 100))
       throw Error('Illegal characters');
-    if (obj && typeof obj === 'object') Object.values(obj).forEach(safe);
+    if (Array.isArray(obj)) {
+      for (const item of obj) safe(item, depth + 1);
+    } else if (obj && typeof obj === 'object') {
+      for (const key of Object.keys(obj)) safe(obj[key], depth + 1);
+    }
   }
   safe(x);
+  // The older formats lack a complete history. Never infer one on migration.
+  if (x.version < 5) delete x.journal;
+  else if (
+    !Array.isArray(x.journal?.actions) ||
+    !Array.isArray(x.journal.origins) ||
+    !Array.isArray(x.journal.founders) ||
+    x.journal.founders.length !== 2 ||
+    !Number.isSafeInteger(x.journal.seed) ||
+    x.journal.seed < 1 ||
+    x.journal.seed > 2147483646
+  )
+    throw Error('Incomplete career journal');
   for (let h of x.horses) {
     if (
       !coats[h.color] ||
@@ -351,7 +398,7 @@ export function validated(x) {
     !Number.isInteger(x.week)
   )
     throw Error('Invalid data');
-  x.lines ??= [];
+  if (x.version < 5) x.lines ??= [];
   if (
     !Array.isArray(x.lines) ||
     x.lines.some((l) => !stats.includes(l.stat) || typeof l.name !== 'string')
@@ -397,7 +444,18 @@ export function validated(x) {
     throw Error('Incomplete estate records');
   const ids = new Set([...x.horses, ...studs].map((h) => h.id));
   for (const h of x.horses) {
+    // In legacy saves only founders have known starting stats. Keep the first
+    // snapshot for everyone else so future training survives a reload.
+    if (!x.journal && !isFounder(h)) h.startStats ??= stats.map((k) => h[k]);
     if (
+      (h.startStats != null &&
+        (!Array.isArray(h.startStats) ||
+          h.startStats.length !== stats.length ||
+          !stats.every((k, i) =>
+            Number.isFinite(h.startStats[i]) && h.startStats[i] >= 0 && h.startStats[i] <= h[k],
+          ))) ||
+      (h.parentBonus != null &&
+        (!Number.isInteger(h.parentBonus) || h.parentBonus < 1 || h.parentBonus > 8)) ||
       (h.graceUntil != null &&
         (!Number.isInteger(h.graceUntil) ||
           h.graceUntil <= normalRetirement(h) ||
@@ -451,6 +509,13 @@ export function validated(x) {
     x.log.some((l) => !courses[l.race] && !(l.title && shows[l.race - 13]))
   )
     throw Error('Incomplete career');
+  // Keep the old rates and birth bonuses only for actions before each upgrade.
+  if (x.journal?.rules === 1 || x.journal?.rules === 2) {
+    const journal = { ...x.journal, rules: RULES };
+    if (x.journal.rules === 1 && x.totals.foals) journal.legacyFoals = x.totals.foals;
+    if (x.week) journal.legacyTrainingWeeks = x.week;
+    return { ...x, journal };
+  }
   return x;
 }
 export const titleCase = (x) => x[0].toUpperCase() + x.slice(1);
@@ -459,6 +524,7 @@ export function load() {
   try {
     const saved =
       localStorage.getItem(KEY) ||
+      localStorage.getItem('heirloom.downs.career.4') ||
       localStorage.getItem('heirloom.downs.career.3') ||
       localStorage.getItem('heirloom.downs.career.2') ||
       localStorage.getItem(oldKey);
@@ -475,6 +541,32 @@ export function store(career) {
   } catch {
     return false;
   }
+}
+export const validName = (name) => typeof name === 'string' && /^[a-zA-Z0-9 '-]{1,18}$/.test(name);
+export function rename(s, h, name) {
+  if (!validName(name) || s.horses.some((x) => x !== h && x.name === name)) return false;
+  h.name = name;
+  record(s, 'rename', h.id, name);
+  return true;
+}
+export function customize(s, name, silk) {
+  if ((!validName(name) && name !== s.stable) || !Number.isInteger(silk) || !silks[silk]) return false;
+  s.book.style = 0;
+  s.stable = name;
+  s.silk = silk;
+  record(s, 'estate', name, silk);
+  return true;
+}
+export function foundLine(s, h, stat, name) {
+  if (
+    h.wins < 3 || !stats.includes(stat) || !validName(name) ||
+    s.lines.some((l) => l.id === h.id || l.name.toLowerCase() === name.toLowerCase())
+  )
+    return false;
+  h.lines.push(s.lines.length);
+  s.lines.push({ id: h.id, stat, name });
+  record(s, 'line', h.id, stat, name);
+  return true;
 }
 export function appearance(h, silk = 0, number = 1, rider = false) {
   const kit = designs[h.design]?.kit || silks[silk];
@@ -505,6 +597,7 @@ export function build(s, i) {
   const [name, , , cost] = facilities[i];
   if (!post(s, -cost, name)) return false;
   s.upgrades[i] = 1;
+  record(s, 'build', i);
   return true;
 }
 const extraRecovery = (h) => (hasTalent(h, T.recovery) ? 6 : 0);
@@ -532,6 +625,7 @@ export function rest(s, h) {
   h.energy = clamp(h.energy + 50 + 12 * s.upgrades[2]);
   h.fatigue = clamp(h.fatigue - 35 - extraRecovery(h) - 6 * s.upgrades[2] - (hired(s, 1) ? 15 : 0));
   h.recovering = false;
+  record(s, 'rest', h.id);
   return advance(s, h);
 }
 export function rescue(s) {
@@ -541,6 +635,8 @@ export function rescue(s) {
   x.born = s.week - 48;
   s.horses.push(x);
   s.active = id;
+  register(s, x, 'rescue');
+  record(s, 'rescue');
   return x;
 }
 export const feeds = [
@@ -555,6 +651,7 @@ export function feed(s, h, i) {
   h.energy = clamp(h.energy + e * (1 + s.upgrades[1]));
   h.bond = clamp(h.bond + b);
   h.fed = s.week;
+  record(s, 'feed', h.id, i);
   return true;
 }
 export function groom(s, h, amount) {
@@ -563,6 +660,7 @@ export function groom(s, h, amount) {
   h.brushed = s.week;
   h.bond = clamp(h.bond + amount);
   h.fatigue = clamp(h.fatigue - 3);
+  record(s, 'groom', h.id, amount);
   return true;
 }
 export function stop(s, h) {
@@ -574,11 +672,17 @@ export function stop(s, h) {
         ? 'Recovery required. Rest this horse before racing or training.'
         : '';
 }
+export const developmentTarget = 0.7;
 export const finalPoints = 32;
+function finishingPoints(h) {
+  const start = founderStats.get(h.id);
+  if (!start) return finalPoints;
+  const budget = h.limit - start.reduce((total, value) => total + value, 0);
+  return round(budget * (1 - developmentTarget));
+}
 export const lineRate = (count) => Math.min(100, 15 + 8 * count) / 100;
 export function finishingRate(s, h) {
-  // The founding horses have shorter racing careers.
-  if (h.id >= 1 && h.id <= 12) return 1;
+  if (isFounder(h)) return s.week < (s.journal?.legacyTrainingWeeks ?? 0) ? 1 : 0.75;
   const inherited = h.lines.filter((n) => s.lines[n].id !== h.id);
   return lineRate(inherited.length);
 }
@@ -616,7 +720,7 @@ export function workout(s, h, i, heavy, hits = 3) {
   const wait = h.drillWeeks.length === 2 ? Math.max(0, h.drillWeeks[0] + 6 - s.week) : 0;
   const adjusted = wait && rate > 2 ? 2 + (rate - 2) / 2 : rate;
   // Split drills crossing the threshold so timing cannot skip the slowdown.
-  const ordinary = Math.max(0, spare(h) - finalPoints);
+  const ordinary = Math.max(0, spare(h) - finishingPoints(h));
   const gain = adjusted <= ordinary ? adjusted : ordinary + (adjusted - ordinary) * finishingRate(s, h);
   return {
     reason,
@@ -628,7 +732,7 @@ export function workout(s, h, i, heavy, hits = 3) {
     gain: reason ? 0 : round(Math.min(spare(h), h.caps[i] - v, Math.max(0.1, gain))),
   };
 }
-export function train(s, h, i, heavy, hits) {
+export function train(s, h, i, heavy, hits = 3) {
   const d = workout(s, h, i, heavy, hits);
   if (d.reason || !d.gain) return null;
   h[stats[i]] = round(h[stats[i]] + d.gain);
@@ -641,6 +745,7 @@ export function train(s, h, i, heavy, hits) {
   h.recovering = h.fatigue >= 90;
   h.streak = h.lastSkill === i ? h.streak + 1 : 1;
   h.lastSkill = i;
+  record(s, 'train', h.id, i, heavy, hits);
   advance(s, h);
   return d;
 }
@@ -680,6 +785,37 @@ export function pairing(a, b) {
   return { close, related, score, bonus, penalty, forecast, silver, lines, mutationRate, damChance };
 }
 export const secondaryChance = 0.25;
+export function development(s, h) {
+  const start = s.journal?.origins.find((o) => o.id === h.id)?.stats ?? founderStats.get(h.id) ?? h.startStats;
+  const gains = stats.map((k, i) => (start ? Math.max(0, round(h[k] - start[i])) : 0));
+  const earned = round(gains.reduce((sum, n) => sum + n, 0));
+  return {
+    progress: earned ? earned / round(earned + spare(h)) : 0,
+    shares: gains.map((n) => (earned ? n / earned : 0)),
+  };
+}
+
+export function parentalBonus(s, dam, sire) {
+  const a = development(s, dam),
+    b = development(s, sire);
+  const mare = Math.min(1, a.progress / developmentTarget);
+  const stallion = Math.min(1, b.progress / developmentTarget);
+  const shared = Math.min(mare, stallion);
+  // Each parent directs half of the shared points toward the skills it trained.
+  const weights = stats.map((_, i) =>
+    2 * ((mare + shared) * a.shares[i] + (stallion + shared) * b.shares[i]),
+  );
+  const total = shared === 1 ? 8 : Math.min(7, Math.round(2 * (mare + stallion) + 4 * shared));
+  const skills = stats.map(() => 0);
+  // Allocate whole points by largest remaining share without consuming any foal rolls.
+  for (let n = 0; n < total; n++) {
+    const index = weights.indexOf(Math.max(...weights));
+    skills[index]++;
+    weights[index]--;
+  }
+  return { dam: a.progress, sire: b.progress, total, skills };
+}
+
 export function feeFor(b, plan = 0) {
   return 650 + fees[studs.indexOf(b) + 1] + plans[plan][1];
 }
@@ -703,8 +839,10 @@ export function breedingStop(s, a, b, plan = 0) {
   if (s.horses.filter((h) => !retired(s, h)).length >= 200) return 'All 200 racing stalls are full.';
   return '';
 }
-export function breed(s, a, b, name, random = Math.random, plan = 0) {
+export function breed(s, a, b, name, random, plan = 0) {
   if (breedingStop(s, a, b, plan)) return null;
+  // Negative stream IDs keep foal rolls separate from the auction lots.
+  random ??= s.journal ? estateRandom(s, -1 - s.totals.foals) : Math.random;
   const choice = (x, y) => (random() < 0.5 ? x : y);
   const roll = (n) => Math.floor(random() * n);
   const m = pairing(a, b),
@@ -767,6 +905,14 @@ export function breed(s, a, b, name, random = Math.random, plan = 0) {
     const key = stats.reduce((a, b) => (x[a] > x[b] ? a : b));
     x[key]--;
   }
+  if (s.totals.foals >= (s.journal?.legacyFoals ?? 0)) {
+    const { skills } = parentalBonus(s, a, b);
+    stats.forEach((k, i) => {
+      const gain = Math.min(skills[i], caps[i] - 4 - x[k], spare(x));
+      x[k] += gain;
+      if (gain) x.parentBonus = (x.parentBonus ?? 0) + gain;
+    });
+  }
   if (slot) x.known = true;
   Object.assign(x, {
     mutation,
@@ -782,6 +928,8 @@ export function breed(s, a, b, name, random = Math.random, plan = 0) {
   post(s, -feeFor(b, plan), 'Breeding · ' + name);
   s.horses.push(x);
   s.totals.foals++;
+  register(s, x, 'foal');
+  record(s, 'breed', a.id, b.id, name, plan);
   advance(s, a);
   return x;
 }
@@ -950,7 +1098,7 @@ export function lineup(s, h, c) {
     return { ...rival, player: false, silk: others.shift(), number: i + 1 };
   });
 }
-export function settle(s, h, c, place, time, activated = []) {
+export function settle(s, h, c, place, time, activated = [], inputs = null) {
   if (cannotRace(s, h, c) || !Number.isInteger(place) || place < 1 || place > 8 || !(time > 0))
     throw Error('Invalid finish');
   let prize = Math.round(c.purse * [1, 0.65, 0.45, 0.33, 0.26, 0.22, 0.18, 0.15][place - 1]),
@@ -998,13 +1146,14 @@ export function settle(s, h, c, place, time, activated = []) {
   if (!c.hosted) s.best[c.i] = Math.min(s.best[c.i] || 9, place);
   s.log.unshift({ title: c.title, who: h.name, place, race: c.i, time, week: s.week, prize });
   s.log = s.log.slice(0, 50);
+  record(s, 'race', h.id, c.i, inputs, place, time, [...activated]);
   const grown = advance(s, h);
   s.selected = featured(s, h).i;
   return { prize, first, pb, place, time, grown, earned, discoveries, crown, stars };
 }
 
 // The estate book records all in-game spending and income, including old facilities.
-export function newBook(balance = 2500) {
+export function newBook(balance = 2500, seed = Math.floor(Math.random() * 2147483646) + 1) {
   return {
     art: [],
     opening: balance,
@@ -1023,7 +1172,7 @@ export function newBook(balance = 2500) {
     stars: 0,
     shows: 0,
     champions: 0,
-    seed: Math.floor(Math.random() * 2147483646) + 1,
+    seed,
   };
 }
 export function post(s, amount, label) {
@@ -1065,6 +1214,7 @@ export function hire(s, i) {
   )
     return false;
   s.book.staff[i] = s.week + 6;
+  record(s, 'hire', i);
   return true;
 }
 export const plans = [
@@ -1149,16 +1299,17 @@ export function equip(s, i) {
     s.book.styles.push(i);
   }
   s.book.style = i;
+  record(s, 'equip', i);
   return true;
 }
 export const salePeriod = (s) => Math.floor(s.week / 6);
-function saleRng(s, id) {
+function estateRandom(s, id) {
   let n = (Math.imul(s.book.seed, 31) + Math.imul(id + 1, 0x9e3779b9)) >>> 0;
-  return (m) => {
+  return () => {
     n = (n + 0x6d2b79f5) >>> 0;
     let z = Math.imul(n ^ (n >>> 15), 1 | n);
     z ^= z + Math.imul(z ^ (z >>> 7), z | 61);
-    return Math.floor((((z ^ (z >>> 14)) >>> 0) / 4294967296) * m);
+    return ((z ^ (z >>> 14)) >>> 0) / 4294967296;
   };
 }
 const firstNames = [
@@ -1225,7 +1376,8 @@ export const tiers = ['Prospect', 'Select', 'Premier'];
 export function lot(s, i) {
   if (!Number.isInteger(i) || i < 0 || i > 2) return null;
   const id = salePeriod(s) * 3 + i,
-    roll = saleRng(s, id);
+    random = estateRandom(s, id),
+    roll = (m) => Math.floor(random() * m);
   const head = ((s.book.seed % 25) + id * 7) % 25,
     tail = ((s.book.seed % 31) + id * 13) % 31;
   const name = firstNames[head] + ' ' + lastNames[tail];
@@ -1277,6 +1429,7 @@ export function inspect(s, id) {
   if (!l || l.id !== id || l.sold || l.scouted || !post(s, -350, 'Inspection · ' + l.x.name))
     return false;
   s.book.inspected.push(id);
+  record(s, 'inspect', id);
   return true;
 }
 export function bid(s, id, maximum) {
@@ -1306,7 +1459,9 @@ export function bid(s, id, maximum) {
     if (s.horses.some((h) => h.name === x.name)) x.name = x.name.split(' ')[0] + ' ' + x.id;
     s.horses.push(x);
     s.active = x.id;
+    register(s, x, 'auction');
   }
+  record(s, 'bid', id, maximum);
   return (s.book.lots[id] = { won, price, horse: won ? l.x.id : null });
 }
 export const shows = [
@@ -1349,6 +1504,7 @@ export function commission(s, h, tier, title) {
     return false;
   if (!post(s, -shows[tier][1], 'Hosting · ' + title)) return false;
   s.book.booking = { period: salePeriod(s), title, tier, done: false };
+  record(s, 'commission', h.id, tier, title);
   return true;
 }
 export function meeting(s, i) {
@@ -1394,5 +1550,6 @@ export function cast(s, h, metal) {
   if (artStop(s, h, metal) || !post(s, -metals[metal][1], metals[metal][0] + ' · ' + h.name))
     return false;
   s.book.art.push({ horse: h.id, metal, name: h.name, wins: h.wins, starts: h.starts, week: s.week });
+  record(s, 'cast', h.id, metal);
   return true;
 }

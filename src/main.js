@@ -1,5 +1,6 @@
 import { World } from './view.js';
-import { RaceSim } from './sim.js';
+import { makeRace, ride, finishRace } from './race-record.js';
+import { verifySteps, maxSaveBytes } from './verification.js';
 import { stickInput } from './stick.js';
 import { Sounds } from './sounds.js';
 import { paths } from './icons.js';
@@ -46,6 +47,8 @@ const tag = (v) => `<span class="tag">${v}</span>`;
 const nums = (x) => String(x).padStart(2, '0');
 const labels = ['Speed', 'Stamina', 'Power', 'Agility'],
   statIcons = ['Gauge', 'Wind', 'Flame', 'Feather'];
+const developmentPercent = (progress) => Math.floor(100 * progress + 1e-8) + '%';
+const breedingTarget = developmentPercent(G.developmentTarget);
 const timing = (w = S.week) =>
   `${seasons[Math.floor(w / 6) % 4]} · Year ${1 + Math.floor(w / 24)} · Week ${(w % 24) + 1}`;
 const age = (x) => (ready(x) ? G.age(S, x) + ' yr' : 'Foal');
@@ -179,13 +182,15 @@ function view() {
 let drag = null;
 canvas.addEventListener('pointerdown', (e) => {
   if (page || !['home', 'view'].includes(mode)) return;
+  if (world.tour) $('.tour').classList.remove('hidden');
   drag = e.clientX;
   canvas.setPointerCapture(e.pointerId);
   audio.unlock();
 });
 canvas.addEventListener('pointermove', (e) => {
   if (drag !== null) {
-    world.face -= (e.clientX - drag) * 0.008;
+    const turn = world.face - (e.clientX - drag) * 0.008;
+    world.face = world.tour ? world.tour.turn(turn) : turn;
     drag = e.clientX;
   }
 });
@@ -495,7 +500,8 @@ function profile() {
  </div><div class="stack"><div class="pad stack">
  ${row('<strong>Genetic potential</strong>', tag(G.sum(x) + ' / ' + x.limit))}
  ${stats.map((k, i) => `<div class="ceiling"><span>${labels[i]}</span><div><i style="width:${x.caps[i]}%"></i><b style="width:${x[k]}%"></b></div><strong>${x[k]} / ${x.caps[i]}</strong></div>`).join('')}
- <p class="fine">${G.spare(x)} points left across all four skills. Each skill also has its own ceiling.</p></div>
+ <p class="fine">${G.spare(x)} points left across all four skills. Each skill also has its own ceiling.</p>
+ <p class="fine">${developmentPercent(G.development(S, x).progress)} developed · Full breeding contribution at ${breedingTarget}.${x.parentBonus ? ' Parent training added +' + x.parentBonus + ' at birth.' : ''}</p></div>
  <div class="notes">${talentNotes(x)}
  ${info('GitFork', x.parents.length ? x.parents.map((id) => find(id).name).join(' × ') : 'Foundation horse', coatGene(x) + (x.mutation ? ' · ' + x.mutation : ''))}
  ${info('Trophy', x.crowns + (x.crowns === 1 ? ' Triple Crown' : ' Triple Crowns'), money(x.prizes) + ' career earnings')}</div></div></div>`,
@@ -527,7 +533,8 @@ function notes() {
  ${info('Clock', 'Every career ends', 'Horses retire at seven, or eight for Enduring horses. Late Developer adds a year. Retirees can still breed. Each major action ages every horse. If the entire stable retires, Race Day offers a free replacement.')}
  ${info('Crown', 'Found a bloodline', 'After three wins with one horse, name its line from its profile. Offspring get +3 to the chosen starting attribute per line, capped at +6 per skill.')}
  ${info('Sparkles', 'Discover talents', 'Look in the horse profile for clues. Finish the race to keep each discovery. Foals can inherit two distinct talents, plus Crown Fire from a Triple Crown family.')}
- ${info('GitFork', 'Pair for potential', 'Foals inherit genetic ceilings, maturity, talents and coat genes. Training the parents does not raise those ceilings. Two more weeks after breeding, a foal enters racing at age two.')}
+ ${info('GitFork', 'Pair for potential', 'Foals inherit genetic ceilings, maturity, talents and coat genes. Two weeks after breeding, a foal enters racing at age two.')}
+ ${info('Dumbbell', 'Train both parents', `Development measures how much of a horse’s available training budget it has earned. Each parent can add up to 2 starting points. The less developed parent determines another 4. Reach ${breedingTarget} on both for +8 in the skills you trained. Hired studs contribute no training bonus. Genetic limits stay the same.`)}
  </div>`,
     { size: 'wide' },
   );
@@ -541,8 +548,48 @@ function settings() {
  ${row('Sound effects', btn('mute', S.options.muted ? 'Off' : 'On', S.options.muted ? 'VolumeX' : 'Volume2'))}
  ${row('In-race advice', btn('tips', S.options.tips ? 'On' : 'Off', S.options.tips ? 'Check' : 'Minus'))}
  ${row(btn('about', 'Riding guide', 'BookOpen'), btn('full', 'Full screen', 'Maximize'))}
- ${cap('Career save')}<p>Progress saves in this browser. Export a copy before moving the game or clearing browser data.</p>
+ ${cap('Career save')}
+ ${S.version === 5
+    ? tile('verify', 'Award', 'Verify career', 'Replay the history of this stable and its races offline.')
+    : info('BookOpen', 'Legacy career', 'This stable predates full history recording. You can keep playing and exporting it.')}
+ <p>Progress saves in this browser. Export a copy before moving the game or clearing browser data.</p>
  ${row(btn('export', 'Export save', 'Download'), btn('import', 'Import save', 'Upload'))}<button class="subtle danger" data-go="reset">Start a new career</button>`),
+  );
+}
+async function checkCareer(career) {
+  const back = S ? 'settings' : 'mares';
+  panel(
+    'checking', 'Checking career', 'Offline verification',
+    '<p id="check-progress" role="status">Rebuilding the founding stable…</p>',
+    { back, foot: btn(back, 'Cancel') },
+  );
+  const progress = $('#check-progress');
+  const check = verifySteps(career);
+  while (progress.isConnected) {
+    const until = performance.now() + 40;
+    let result;
+    do {
+      result = check.next();
+      if (result.done) return result.value;
+    } while (performance.now() < until);
+    progress.textContent = 'Replayed ' + result.value + ' of ' + career.journal.actions.length + ' actions';
+    await new Promise(requestAnimationFrame);
+  }
+  return null;
+}
+async function verification() {
+  const result = await checkCareer(S);
+  if (!result) return;
+  const s = result.career;
+  panel(
+    'verification', result.status, 'Career verification',
+    s
+      ? box(
+          statrow([['Horses', s.horses.length], ['Races', s.totals.starts], ['Actions', s.journal.actions.length]]) +
+          '<p>The replay matches your horses, race results and estate accounts. This confirms the career is possible under the game rules. Offline verification cannot identify who played it.</p>',
+        )
+      : '<p>' + result.reason + ' Your local career is unchanged.</p>',
+    { back: 'settings', foot: btn('settings', 'Settings', 'ChevronLeft') + btn('export', 'Export save', 'Download') },
   );
 }
 function records(tab = 'trophies') {
@@ -607,7 +654,12 @@ function feeding() {
 const drills = ['Flying furlong', 'Distance canter', 'Hill repeats', 'Slalom poles'];
 function train() {
   const x = h(),
-    first = G.workout(S, x, 0, heavy);
+    first = G.workout(S, x, 0, heavy),
+    rate = G.finishingRate(S, x),
+    percent = Math.round(100 * rate) + '%';
+  const lateTraining = G.isFounder(x)
+    ? `After ${breedingTarget} development, this founder earns ${percent} of normal training gains.`
+    : `Final ${G.finalPoints} points · ${percent} of normal gains. Each inherited bloodline adds 8 percentage points.`;
   const block =
     G.stop(S, x) ||
     (!x.sessions
@@ -623,9 +675,10 @@ function train() {
     x.name + ' • ' + x.sessions + ' of 3 drills',
     box(`
  ${row('Energy ' + x.energy + '% · Fatigue ' + x.fatigue + '%', tag(G.spare(x) + ' points left'))}
+ <small>${developmentPercent(G.development(S, x).progress)} developed · Full breeding contribution at ${breedingTarget}</small>
  <div class="choice"><button class="${!heavy ? 'on' : ''}" data-go="workload.0">Light · 15 energy</button><button class="${heavy ? 'on' : ''}" data-go="workload.1">Intensive · 30 energy</button></div>
  <div class="between fine"><span>+${first.load} fatigue · 1 week</span><span>${Math.round(100 * G.maturity(S, x))}% age rate · ${Math.round(100 * first.recovery)}% recovery rate</span></div>
- ${G.finishingRate(S, x) < 1 && G.spare(x) ? `<p class="fine">Final ${G.finalPoints} points · ${Math.round(100 * G.finishingRate(S, x))}% of normal gains. Each inherited bloodline adds 8 percentage points.</p>` : ''}
+ ${rate < 1 && G.spare(x) ? `<p class="fine">${lateTraining}</p>` : ''}
  ${first.wait && !G.retired(S, x) && G.spare(x) ? `<p>Two recent drills. Only the part above +2 is halved. Give ${x.name} ${first.wait} week${first.wait === 1 ? '' : 's'} off training to lift this limit.</p>` : ''}
  ${block ? '<p class="warning">' + block + '</p>' : '<p>Time three strides in the gold zone to reach the gain shown. Rotate skills to avoid diminishing returns.</p>'}
  ${drills
@@ -714,6 +767,32 @@ function strike() {
   $('#drillnote').textContent =
     ['Wide', 'Good', 'Perfect'][value * 2] + ' · Stride ' + (a.n + 1) + ' of 3';
 }
+function breedingProgress() {
+  const bonus = G.parentalBonus(S, dam, sire);
+  const meter = (horse, progress) => {
+    const percent = developmentPercent(progress);
+    return `<div>
+      ${row(`<span class="cut">${horse.name}</span>`, `<b>${studs.includes(horse) ? 'Hired stud' : percent}</b>`)}
+      <div class="development-track" aria-hidden="true" style="--target:${breedingTarget}"><i style="width:${percent}"></i></div>
+    </div>`;
+  };
+  const skills = bonus.skills.map((n, i) => (n ? '+' + n + ' ' + labels[i] : '')).filter(Boolean);
+  const lower = bonus.dam < bonus.sire ? dam : sire;
+  let hint = `Train both parents to ${breedingTarget} development for all 8 points.`;
+  if (studs.includes(sire)) hint = 'Hired studs add no training bonus. The mare can add up to 2 points.';
+  else if (bonus.total === 8) hint = `Both parents reached ${breedingTarget} development and earned the full bonus.`;
+  else if ((G.retired(S, dam) && bonus.dam < G.developmentTarget) ||
+    (G.retired(S, sire) && bonus.sire < G.developmentTarget))
+    hint = 'Retired parents keep their training gains. Only active horses can develop further.';
+  else if (bonus.dam !== bonus.sire)
+    hint = `Train ${lower.name} next. Reach ${breedingTarget} on both parents for all 8 points.`;
+  return `<div class="pad development">
+    ${row('<strong>Parental development</strong>', tag('+' + bonus.total + ' / 8 starting points'))}
+    <div class="split fine">${meter(dam, bonus.dam)}${meter(sire, bonus.sire)}</div>
+    <p class="fine">${skills.length ? `<strong class="gold">${skills.join(' · ')}</strong><br>` : ''}${hint}</p>
+  </div>`;
+}
+
 function breed() {
   const mares = S.horses.filter((x) => x.sex === 'Mare' && ready(x)),
     sires = all().filter((x) => x.sex === 'Stallion' && ready(x));
@@ -740,6 +819,7 @@ function breed() {
     'Breeding barn',
     S.stable + ' • ' + money(S.funds) + ' coins',
     `<div class="split">${chooser('dam', dam, mares, 'Dam · mare') + chooser('sire', sire, sires, 'Sire · stallion')}</div>
+ ${breedingProgress()}
  ${cap('Generation ' + (Math.max(dam.generation, sire.generation) + 1) + ' • ' + match.score + '% compatibility')}
  ${lineTags(match)}
  <p>Final ${G.finalPoints} points · ${Math.round(100 * G.lineRate(match.lines.length))}% of normal training gains. Each distinct bloodline adds 8 percentage points, up to 100%.</p>
@@ -806,9 +886,7 @@ function careerAction(k, id, n) {
       let name = clean($('#line').value);
       if (!name || S.lines.some((l) => l.name.toLowerCase() === name.toLowerCase()))
         return pop('Choose a unique bloodline name.', 'Info');
-      if (x.wins < 3 || S.lines.some((l) => l.id === x.id)) return;
-      x.lines = [...(x.lines || []), S.lines.length];
-      S.lines.push({ id: x.id, stat: $('#gift').value, name });
+      if (!G.foundLine(S, x, $('#gift').value, name)) return;
       audio.fx('reward');
       save();
       renderStable();
@@ -818,9 +896,8 @@ function careerAction(k, id, n) {
     }
     case 'rename': {
       let v = clean($('#title').value);
-      if (!v || S.horses.some((y) => x !== y && v === y.name))
+      if (!G.rename(S, x, v))
         return pop('Choose a unique name.', 'Info');
-      x.name = v;
       save('Horse name saved');
       close();
       renderStable();
@@ -836,9 +913,7 @@ function careerAction(k, id, n) {
       });
       break;
     case 'saveestate':
-      S.book.style = 0;
-      S.stable = clean($('#estateName').value) || S.stable;
-      S.silk = +$('.silk.on').dataset.go.split('.')[1];
+      G.customize(S, clean($('#estateName').value) || S.stable, +$('.silk.on').dataset.go.split('.')[1]);
       save('Estate updated');
       renderStable();
       close();
@@ -948,7 +1023,7 @@ function careerAction(k, id, n) {
       if (!name || all().some((a) => a.name.toLowerCase() === name.toLowerCase()))
         return pop('Choose a unique name.', 'Pencil');
       if (G.breedingStop(S, dam, sire, breedingPlan)) return breed();
-      const child = G.breed(S, dam, sire, name, Math.random, breedingPlan);
+      const child = G.breed(S, dam, sire, name, undefined, breedingPlan);
       audio.fx('reward');
       save();
       renderStable();
@@ -957,7 +1032,10 @@ function careerAction(k, id, n) {
         'Welcome, ' + name,
         'New arrival • Generation ' + child.generation,
         box(
-          `<div class="row">${portrait(child)}<div><strong>${coats[child.color][0]} ${child.sex === 'Mare' ? 'filly' : 'colt'} · ${child.style}</strong><small style="display:block">${dam.name} × ${sire.name}</small></div></div>${statrow(labels.map((l, i) => [l, child[stats[i]]]))}<p>${child.curve} development · ${child.limit} development budget · ${coatGene(child)}${child.mutation ? ' · ' + child.mutation : ''}</p>${talentNotes(child)}<p>${name} will be ready to race in two weeks. Rest, train or race another horse to advance the calendar.</p>`,
+          `<div class="row">${portrait(child)}<div><strong>${coats[child.color][0]} ${child.sex === 'Mare' ? 'filly' : 'colt'} · ${child.style}</strong><small style="display:block">${dam.name} × ${sire.name}</small></div></div>
+          ${statrow(labels.map((l, i) => [l, child[stats[i]]]))}
+          ${child.parentBonus ? `<strong class="gold">Parent training added ${child.parentBonus} starting ${child.parentBonus === 1 ? 'point' : 'points'}.</strong>` : ''}
+          <p>${child.curve} development · ${child.limit} development budget · ${coatGene(child)}${child.mutation ? ' · ' + child.mutation : ''}</p>${talentNotes(child)}<p>${name} will be ready to race in two weeks. Rest, train or race another horse to advance the calendar.</p>`,
         ),
         { foot: btn('close', 'Return to stable', 'ArrowRight', 'primary') },
       );
@@ -965,6 +1043,9 @@ function careerAction(k, id, n) {
     }
     case 'settings':
       settings();
+      break;
+    case 'verify':
+      verification();
       break;
     case 'about':
       notes();
@@ -1043,13 +1124,27 @@ $('#import').addEventListener('change', async (e) => {
   if (!file) return;
   e.target.value = '';
   try {
-    if (file.size > 2000000) throw Error();
-    confirmData = G.validated(JSON.parse(await file.text()));
+    if (file.size > maxSaveBytes) return pop('Save exceeds 16 MiB.', 'CircleAlert');
+    const imported = JSON.parse(await file.text());
+    if (imported?.version === 5) {
+      const result = await checkCareer(imported);
+      if (!result) return;
+      if (!result.career) {
+        const back = S ? 'settings' : 'mares';
+        panel('invalid', 'Unverified career', 'Import cancelled',
+          '<p>' + result.reason + ' The save was not loaded.</p>',
+          { back, foot: btn(back, 'Back', 'ChevronLeft') });
+        return;
+      }
+      confirmData = result.career;
+    } else confirmData = G.validated(imported);
     confirm(
       'Load ' + confirmData.stable + '?',
       (S ? 'Replace the current career with this save from ' : 'Continue this career from ') +
         timing(confirmData.week) +
-        '?' +
+        (confirmData.version === 5
+          ? '? Verified by replaying the complete career.'
+          : '? Legacy career. Earlier play cannot be verified.') +
         (confirmData.migrated
           ? ' Version 1 attributes will be rebalanced to fit earned training, genetic ceilings and the shared budget. Keep the original export.'
           : ''),
@@ -1246,23 +1341,19 @@ function start() {
   const x = h(),
     c = G.meeting(S, selectedCourse);
   if (!c) return raceList();
-  const runners = G.lineup(S, x, c);
   if (G.cannotRace(S, x, c)) return raceList();
+  const race = makeRace(S, x, c);
   close();
   resetKeys();
   audio.mode('pause');
   betweenScenes('Saddling up at ' + c.venue + '…', () => {
-    world.race(c, runners);
-    let sim = new RaceSim({ runners, ...c, seed: S.week * 378 + c.i + 103 });
+    world.race(c, race.runners);
     const A = (activeRace = {
-      c,
-      sim,
-      runners,
+      ...race,
       clock: -3.1,
       accum: 0,
-      playerIndex: sim.player.index,
+      playerIndex: race.sim.player.index,
       cam: S.options.camera,
-      steps: 0,
       seen: 0,
       samples: [],
       end: null,
@@ -1334,10 +1425,9 @@ function tick(dt) {
   while (A.accum >= 1 / 60) {
     A.accum -= 1 / 60;
     const bursts = p.bursts;
-    sim.step(1 / 60, { ...input, burst: tapped || input.burst });
+    ride(A, { ...input, burst: tapped || input.burst });
     tapped = false;
     if (p.bursts !== bursts) audio.fx('burst');
-    A.steps++;
     A.clock = sim.time;
     if (p.activated.length > A.seen) {
       const names = p.activated.slice(A.seen).map((id) =>
@@ -1350,7 +1440,7 @@ function tick(dt) {
     if (p.finish !== null && A.end === null) {
       A.end = p.finish;
       A.playerAt = sim.order.indexOf(p) + 1;
-      A.record = G.settle(S, h(), A.c, A.playerAt, p.finish, p.activated);
+      A.record = finishRace(S, h(), A);
 
       save();
       audio.fx('finish');
@@ -1672,7 +1762,10 @@ document.addEventListener('keydown', (e) => {
   if (k === 'Escape') {
     e.preventDefault();
     if (e.repeat) return;
-    if (page) {
+    if (world.tour) {
+      if ($('.tour').classList.contains('hidden')) $('.tour').classList.remove('hidden');
+      else handle($('.tourhead .btn').dataset.go);
+    } else if (page) {
       const back = pageEl().dataset.shade;
       if (back) handle(back);
     } else if (mode === 'race') pauseMenu();
@@ -1686,6 +1779,14 @@ document.addEventListener('keydown', (e) => {
     return;
   }
   if (page) return;
+  if (world.tour && ['ArrowLeft', 'ArrowRight'].includes(k)) {
+    e.preventDefault();
+    if (e.repeat) return;
+    const { stops, current } = world.tour;
+    const step = k === 'ArrowLeft' ? -1 : 1;
+    visitStop((stops.indexOf(current.stop) + step + stops.length) % stops.length);
+    return;
+  }
   if (k === 'KeyC' && (mode === 'race' || mode === 'replay')) {
     if (!e.repeat) handle('cam');
     return;
@@ -1878,15 +1979,60 @@ const seasonLeft = () => 6 - (S.week % 6);
 const balance = () => `<span class="bal">${coin(S.funds)}</span>`;
 const medal = (n, size = 23) =>
   `<span class="prizecup" style="color:${['#e2a472', '#d4e5ec', '#ffd680'][n]}">${svg('Trophy', size, 1.6)}</span>`;
+function tour(tab) {
+  betweenScenes('Visiting ' + S.stable + '…', () => {
+    close();
+    mode = 'view';
+    world.estate(S);
+    game.innerHTML = `<section class="tour" aria-label="Estate tour">
+      <div class="tourhead">
+        ${btn('endtour.' + tab, 'Estate', 'ArrowLeft')}
+        <div class="tourtitle"><small>${seasons[Math.floor(S.week / 6) % 4]} · Year ${G.year(S.week)}</small>
+          <h1>${S.stable} Estate</h1></div>
+        <div class="row">${ic('hidehud', 'EyeOff', 'Hide controls', 'viewbtn')}${ic('full', 'Maximize', 'Full screen', 'viewbtn')}</div>
+      </div>
+      <div class="tourfoot">
+        <div class="tourhint">${svg('Rotate3d', 18)} Drag to rotate</div>
+        <div class="tourcenter"><div class="touritem" aria-live="polite"></div>
+          <nav aria-label="Views of your estate">${world.tour.stops.map(({ name, icon }, i) =>
+            `<button data-go="visit.${i}" title="${name}" aria-label="${name}">${svg(icon, 18)}<span>${name}</span></button>`).join('')}</nav>
+        </div>
+        <div class="row">${ic('far', 'Minus', 'Zoom out', 'viewbtn')}${ic('near', 'Plus', 'Zoom in', 'viewbtn')}</div>
+      </div>
+    </section>`;
+    showStop();
+  });
+}
+function showStop() {
+  const { stop, index, item, metal } = world.tour.current;
+  document.querySelectorAll('.tour nav button').forEach((button, i) => {
+    button.setAttribute('aria-pressed', String(stop === world.tour.stops[i]));
+  });
+  const many = item && stop.items.length > 1;
+  const detail = item && (metal || (ready(item) ? coats[item.color][0] + ' · ' + age(item) : 'Foal'));
+  $('.touritem').innerHTML = !item ? '' : `
+    ${many ? ic('subject.-1', 'ChevronLeft', 'Previous ' + (metal ? 'sculpture' : 'horse'), 'viewbtn') : ''}
+    <div><b>${item.name}</b><small>${detail} &nbsp; · &nbsp; ${index + 1} / ${stop.items.length}</small></div>
+    ${many ? ic('subject.1', 'ChevronRight', 'Next ' + (metal ? 'sculpture' : 'horse'), 'viewbtn') : ''}`;
+}
+function visitStop(id, step = 0) {
+  const tour = world.tour, { index, stop } = tour.current;
+  const n = stop.items?.length || 1;
+  tour.visit(id, step ? (index + step + n) % n : 0);
+  world.face = 0;
+  world.zoomTo = 1;
+  showStop();
+  if (step) $('.touritem [data-go="subject.' + step + '"]')?.focus({ preventScroll: true });
+}
 function estate(tab = 0) {
-  const b = S.book;
   const nav = `<div class="eshopnav">${tabs.map(([label, icon], i) => `<button data-go="shop.${i}" class="${tab === i ? 'sel' : ''}">${svg(icon, 16)}${label}</button>`).join('')}</div>`;
   const content = [sales, staff, styles, showRoom, buildings, ledger, legends][tab]();
   panel('estate', S.stable + ' Estate', timing(), nav + content, { size: 'large shop' });
   const head = $('.modalhead .grow');
   head.insertAdjacentHTML(
     'afterend',
-    `<button class="shopmoney" data-go="shop.5" title="Estate ledger">${balance()}</button>`,
+    btn('tour.' + tab, 'View estate', 'Camera', 'primary tourlink') +
+      `<button class="shopmoney" data-go="shop.5" title="Estate ledger">${balance()}</button>`,
   );
 }
 function sales() {
@@ -2074,6 +2220,24 @@ function viewArt() {
 function shopAction(k, n, arg) {
   let b = S.book;
   switch (k) {
+    case 'tour':
+      tour(n);
+      break;
+    case 'endtour':
+      betweenScenes('Returning to the stables…', () => {
+        home();
+        estate(n);
+      });
+      break;
+    case 'visit':
+      visitStop(n);
+      break;
+    case 'subject':
+      visitStop(world.tour.stops.indexOf(world.tour.current.stop), n);
+      break;
+    case 'hidehud':
+      $('.tour').classList.add('hidden');
+      break;
     case 'shop':
       if (n === 6) {
         modelId = h().id;

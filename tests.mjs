@@ -1,9 +1,45 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { RaceSim } from './src/sim.js';
+import { makeRace, ride, finishRace } from './src/race-record.js';
+import { verifyCareer } from './src/verification.js';
 import { stickInput } from './src/stick.js';
+import { estateTour } from './src/estate.js';
 import { T, ordinary } from './src/talents.js';
 import * as G from './src/career.js';
+
+test('The estate tour includes exactly the facilities the stable has built', () => {
+  const s = G.newSave();
+  for (let mask = 0; mask < 8; mask++) {
+    s.upgrades = G.facilities.map((_, i) => (mask >> i) & 1);
+    const { stops } = estateTour(s);
+    assert.equal(stops.length, 4 + s.upgrades.filter(Boolean).length);
+    for (const [i, [name]] of G.facilities.entries())
+      assert.equal(stops.some((stop) => stop.name === name), !!s.upgrades[i]);
+    assert.ok(stops.some((stop) => stop.name === 'Fountain'));
+  }
+});
+
+test('Every horse and casting can be visited without reordering the saved estate', () => {
+  const s = G.newSave();
+  s.horses = G.foundingStock();
+  s.active = s.horses.at(-1).id;
+  s.horses[2].available = s.week + 1;
+  s.funds = 200000;
+  for (const h of s.horses.slice(3, 8)) {
+    h.wins = 3;
+    assert.ok(G.cast(s, h, 0));
+  }
+  G.rename(s, s.horses[7], 'New name');
+  const before = structuredClone(s);
+  const { paddocks, court } = estateTour(s);
+  assert.equal(paddocks.items[0].id, s.active);
+  assert.deepEqual(new Set(paddocks.items), new Set(s.horses));
+  assert.equal(court.name, 'Legends');
+  assert.deepEqual(court.items, before.book.art.slice().reverse());
+  assert.notEqual(court.items[0].name, s.horses[7].name);
+  assert.deepEqual(s, before);
+});
 
 function run(i) {
   const s = G.newSave(),
@@ -108,6 +144,23 @@ test('Skill ceilings, individual budget, high-level rounding and repetitive dril
   assert.equal(G.spare(b), 0);
   validate(s);
 });
+test('Founders earn 75% only on the portion of a drill beyond 70% development', () => {
+  const [s, h, sire] = season();
+  advanceTo(s, h, 25);
+  Object.assign(h, { speed: 80, stamina: 80, power: 80, handling: 75 });
+  assert.equal(G.spare(h), 25);
+  assert.equal(G.workout(s, h, 0, false).gain, 2);
+
+  // Copper Sky can earn 67 points. With 45.9 earned, one point still pays in full.
+  h.handling = 78.9;
+  assert.equal(G.workout(s, h, 0, false).gain, 1.8);
+  h.handling = 79.9;
+  assert.equal(G.development(s, h).progress, G.developmentTarget);
+  assert.equal(G.parentalBonus(s, h, sire).total, 2);
+  assert.equal(G.workout(s, h, 0, false).gain, 1.5);
+  assert.equal(G.train(s, h, 0, false).gain, 1.5);
+  assert.equal(h.speed, 81.5);
+});
 test('Two recent drills slow only the gain above two points, per horse across season boundaries', () => {
   const [s, h, b] = season();
   advanceTo(s, h, 23);
@@ -182,7 +235,7 @@ test('Age, maturity, retirement and emergency runner. Retired horses can still b
   assert.equal(G.age(s, f), 2);
   validate(s);
 });
-test('Genetic forecast and offspring are independent of training. Silver and mutation inheritance', () => {
+test('Training improves starting skills without changing genetics, silver or mutation rolls', () => {
   const [s, h, b] = season(),
     copy = structuredClone(s);
   const f = G.breed(s, h, b, 'Aura', () => 0.8);
@@ -190,7 +243,13 @@ test('Genetic forecast and offspring are independent of training. Silver and mut
   G.train(copy, x, 1, true, 3);
   G.train(copy, y, 0, true, 3);
   const g = G.breed(copy, x, y, 'Aurora', () => 0.8);
-  for (const k of [...G.stats, 'ability', 'curve', 'limit', 'color']) assert.equal(f[k], g[k]);
+  assert.deepEqual(G.pairing(h, b), G.pairing(x, y));
+  assert.deepEqual(f.caps, g.caps);
+  for (const k of ['ability', 'secondary', 'curve', 'budget', 'limit', 'color', 'pair', 'mutation', 'sex'])
+    assert.equal(f[k], g[k]);
+  assert.equal(g.parentBonus, 1);
+  assert.deepEqual(G.stats.map((k) => g[k] - f[k]), [0, 1, 0, 0]);
+  assert.equal(G.development(copy, g).progress, 0);
   assert.equal(f.pair, 'rr');
   assert.equal(f.color, 6);
   assert.equal(G.pairing(h, b).silver, 0.25);
@@ -203,6 +262,58 @@ test('Genetic forecast and offspring are independent of training. Silver and mut
   assert.equal(G.pairing(a, z).close, false);
   assert.equal(G.pairing(a, z).penalty, 4);
   validate(s);
+});
+test('Developing both parents beats concentrating training on either one', () => {
+  const [s, dam, sire] = season();
+  // Give each parent 20 spendable points, all trainable in a single skill.
+  dam.limit = G.sum(dam) + 20;
+  sire.limit = G.sum(sire) + 20;
+  for (const [mareGain, sireGain, total] of [
+    [0, 0, 0], [20, 0, 2], [0, 20, 2], [5, 5, 3], [10, 10, 6],
+    [20, 10, 6], [13.9, 14, 7], [14, 14, 8], [20, 20, 8],
+  ]) {
+    dam.speed = 70 + mareGain;
+    sire.power = 74 + sireGain;
+    const bonus = G.parentalBonus(s, dam, sire);
+    assert.equal(bonus.total, total);
+    assert.equal(bonus.skills[0] + bonus.skills[2], total);
+    assert.equal(bonus.skills[1] + bonus.skills[3], 0);
+  }
+  assert.deepEqual(G.parentalBonus(s, dam, sire).skills, [4, 0, 4, 0]);
+  for (const stud of G.studs) {
+    const bonus = G.parentalBonus(s, dam, stud);
+    assert.equal(bonus.sire, 0);
+    assert.deepEqual(bonus.skills, [2, 0, 0, 0]);
+  }
+  const plain = G.newSave();
+  const before = G.breed(plain, ...plain.horses, 'Plain', () => 0.5);
+  const after = G.breed(s, dam, sire, 'Gift', () => 0.5);
+  assert.deepEqual(G.stats.map((k) => after[k] - before[k]), [4, 0, 4, 0]);
+  assert.equal(after.limit, before.limit);
+  assert.deepEqual(after.caps, before.caps);
+  assert.equal(G.development(s, after).progress, 0);
+});
+test('The training bonus respects starting skill headroom and the shared budget', () => {
+  const [s, dam, sire] = season();
+  for (const h of [dam, sire]) {
+    h.limit = G.sum(h) + 2;
+    h.speed += 2;
+    h.caps[0] = h.speed;
+    h.wins = 3;
+    assert.ok(G.foundLine(s, h, 'speed', h.name));
+  }
+  assert.equal(G.parentalBonus(s, dam, sire).total, 8);
+  const foal = G.breed(s, dam, sire, 'Near Limit', () => 0.81);
+  assert.equal(foal.speed, foal.caps[0] - 4);
+  assert.equal(foal.parentBonus, 7);
+  // With high ceilings and a low budget there is only room for six extra points.
+  for (const h of [dam, sire]) {
+    h.caps.fill(100);
+    h.budget = 314;
+  }
+  const tight = G.breed(s, dam, sire, 'Tight', () => 0.99);
+  assert.equal(G.sum(tight), tight.limit);
+  assert.equal(tight.parentBonus, 6);
 });
 test('Rolling calendar, age gates, qualification and one-time finishes', () => {
   const [s, h, b] = season();
@@ -415,14 +526,8 @@ function develop(s, h, hits, weeks = G.left(s, h)) {
         (a, b) => Number(a === h.lastSkill) - Number(b === h.lastSkill) || h[G.stats[a]] - h[G.stats[b]],
       )[0];
       assert.ok(G.train(s, h, skill, true, hits));
-    } else if (!h.sessions && h.fatigue < 38 && h.energy >= 88) {
-      const c = G.fixture(G.courses[0], s.week);
-      const sim = new RaceSim({ ...c, runners: G.lineup(s, h, c), seed: s.week * 378 + 103 });
-      for (let step = 0; step < 60 * 230 && sim.player.finish === null; step++) {
-        sim.step(1 / 60, { up: true, burst: step === 310 || step === 1110 || step === 2190 });
-      }
-      G.settle(s, h, c, sim.order.indexOf(sim.player) + 1, sim.player.finish, sim.player.activated);
-    } else G.rest(s, h);
+    } else if (!h.sessions && h.fatigue < 38 && h.energy >= 88) recordedRace(s, h);
+    else G.rest(s, h);
     G.awardMilestones(s);
   }
   return s.week - start;
@@ -434,7 +539,7 @@ function breedNova(s) {
 }
 test('Focused training takes Copper Sky into year three and leaves time to race at full potential', () => {
   const [s, h] = season();
-  assert.ok(develop(s, h, 3) > 48);
+  assert.equal(develop(s, h, 3), 65);
   assert.equal(G.spare(h), 0);
   assert.ok(G.left(s, h) >= 24);
   audit(s);
@@ -442,7 +547,8 @@ test('Focused training takes Copper Sky into year three and leaves time to race 
 test('One inherited line leaves a second-generation foal short even with perfect timing', () => {
   const [s, dam, sire] = season();
   assert.equal(develop(s, sire, 3), 72);
-  assert.ok(G.retired(s, sire) && G.spare(sire) > 0 && G.spare(sire) < 5);
+  assert.ok(G.retired(s, sire));
+  assert.equal(G.spare(sire), 5.7);
   assert.ok(sire.wins >= 3 && s.upgrades[0]);
   s.lines.push({ id: sire.id, name: 'Midnight', stat: 'speed' });
   sire.lines.push(0);
@@ -509,6 +615,8 @@ test('Sharing the calendar can earn two bloodlines without either parent reachin
     s.lines.push({ id: h.id, name: h.name, stat: 'speed' });
   }
   const heir = breedNova(s);
+  assert.equal(heir.parentBonus, 7);
+  assert.equal(heir.parentBonus, plain.parentBonus);
   assert.equal(heir.speed, plain.speed + 6);
   assert.equal(heir.limit, plain.limit);
   assert.deepEqual(heir.caps, plain.caps);
@@ -721,7 +829,7 @@ test('All 36 founding pairs can race, breed and reload with their own genes', ()
       assert.deepEqual(s.horses, [mare, stallion]);
       assert.equal(s.active, mare.id);
       for (const h of s.horses) {
-        assert.equal(G.finishingRate(s, h), 1);
+        assert.equal(G.finishingRate(s, h), 0.75);
         assert.equal(h.known, false);
         assert.ok(G.talents[h.ability][2]);
         assert.equal(G.cannotRace(s, h, G.courses[0]), '');
@@ -738,6 +846,8 @@ test('All 36 founding pairs can race, breed and reload with their own genes', ()
 });
 test('Version four careers with the original three horses retain their roster and discoveries', () => {
   const [s, h] = season();
+  s.version = 4;
+  delete s.journal;
   addPearlMist(s);
   finish(s, h, 0, 1, [3]);
   s.book.seed = 177;
@@ -757,6 +867,28 @@ test('Version four careers with the original three horses retain their roster an
       horses: [{ ...h, secondary, secondaryKnown: true }],
     }));
   }
+});
+test('Legacy saves credit trained founders and keep a stable baseline for older foals', () => {
+  const [s, dam, sire] = season();
+  G.train(s, dam, 0, true);
+  const foal = G.breed(s, dam, sire, 'Poppy', () => 0.45);
+  advanceTo(s, sire, foal.available + 1);
+  G.train(s, foal, 2, true);
+  s.version = 4;
+  delete s.journal;
+  const legacy = G.validated(structuredClone(s));
+  const [mare, stallion, child] = legacy.horses;
+  assert.equal(G.development(legacy, mare).progress, 4.4 / 67);
+  assert.equal(G.development(legacy, child).progress, 0);
+  const room = G.spare(child);
+  const { gain } = G.train(legacy, child, 1, true);
+  const reload = G.validated(structuredClone(legacy));
+  assert.equal(G.development(reload, reload.horses[2]).progress, gain / room);
+  const next = G.breed(legacy, mare, stallion, 'Spring', () => 0.45);
+  assert.equal(G.development(legacy, next).progress, 0);
+  assert.deepEqual(next.startStats, G.stats.map((k) => next[k]));
+  child.startStats[2] = child.power + 1;
+  assert.throws(() => G.validated(legacy));
 });
 test('Secondary talents pass across generations and paid services can guarantee a discovered one', () => {
   const [s, a, b] = funded();
@@ -926,5 +1058,286 @@ test('Speed talents respect surface, field, distance, rail, turns and position e
     for (const other of race.sim.horses) if (!other.player) other.d = behind ? 470 : 520;
     race.step();
     assert.equal(race.p.activated.includes(T.comeback), behind);
+  }
+});
+
+function verified(s) {
+  const saved = JSON.parse(JSON.stringify(s));
+  const result = verifyCareer(saved);
+  assert.equal(result.status, 'Verified', result.reason);
+  assert.deepEqual(result.career, saved);
+  assert.notEqual(result.career.horses[0], saved.horses[0]);
+  return result.career;
+}
+function rejected(s, ...edits) {
+  for (const edit of edits) {
+    const copy = structuredClone(s);
+    edit(copy);
+    const result = verifyCareer(copy);
+    assert.equal(result.status, 'Unverified', edit.toString());
+    assert.equal(result.career, undefined);
+  }
+}
+function recordedRace(s, h, i = 0, analog = false) {
+  const race = makeRace(s, h, G.meeting(s, i));
+  while (race.sim.player.finish === null) {
+    const tick = race.steps;
+    assert.ok(tick < 60 * 230);
+    const stick = analog && tick >= 50 && tick < 90 ? stickInput(-12, -29, 40) : { up: true };
+    ride(race, { ...stick, burst: [310, 1110, 2190].includes(tick) });
+  }
+  const result = finishRace(s, h, race);
+  G.awardMilestones(s);
+  return result;
+}
+
+test('Verification rebuilds two generations of foals, their genetics and exact training history', () => {
+  const s = G.newSave(1, 2, 2);
+  verified(s);
+  const [dam, sire] = s.horses;
+  const foal = G.breed(s, dam, sire, 'River');
+  G.awardMilestones(s);
+  assert.equal(foal.sex, 'Mare');
+  assert.equal(foal.secondary, dam.ability);
+  assert.equal(G.groom(s, foal, 6), false);
+  assert.equal(s.journal.actions.length, 1);
+  G.rest(s, dam);
+  G.rest(s, sire);
+  assert.ok(G.groom(s, foal, 3));
+  assert.ok(G.train(s, foal, 0, true, 2.5));
+  assert.ok(G.feed(s, foal, 1));
+  assert.ok(G.train(s, foal, 1, false, 3));
+  assert.ok(G.rename(s, foal, 'Meadow'));
+  assert.ok(G.customize(s, 'Valley', 4));
+  const origin = s.journal.origins[2];
+  assert.equal(origin.name, 'River');
+  assert.ok(origin.stats[0] < foal.speed);
+  const loaded = verified(s);
+  const next = G.breed(loaded, loaded.horses[2], G.studs[0], 'Forest');
+  assert.equal(next.generation, 3);
+  G.awardMilestones(loaded);
+  loaded.active = sire.id;
+  loaded.selected = 3;
+  loaded.options.camera = 6;
+  loaded.options.quality = 'Low';
+  verified(loaded);
+  rejected(loaded,
+    (x) => x.horses[2].speed++,
+    (x) => x.horses[2].caps[1]++,
+    (x) => x.horses[2].limit++,
+    (x) => x.horses[2].generation++,
+    (x) => x.horses[2].parents.reverse(),
+    (x) => x.horses[2].ancestors.pop(),
+    (x) => x.horses[3].legend = true,
+    (x) => x.journal.origins[2].stats[0]++,
+    (x) => x.journal.actions[0][4] = 2,
+    (x) => x.journal.seed = x.book.seed = 3,
+    (x) => x.horses[0].ability = x.journal.origins[0].ability = T.ironLungs,
+    (x) => x.horses[3].secondary = T.athlete,
+    (x) => x.active = next.id,
+  );
+});
+
+test('Earlier founder workouts still verify and only future training slows after upgrade', () => {
+  const s = G.newSave(1, 2, 123);
+  const [h] = s.horses;
+  develop(s, h, 3, 37);
+  // The first drill crossing 70% took speed from 78.7 to 81.2 under rules 2.
+  assert.equal(h.speed, 80.7);
+  s.journal.rules = 2;
+  h.speed = 81.2;
+  const loaded = G.validated(s);
+  assert.equal(loaded.journal.legacyTrainingWeeks, 37);
+  assert.equal(loaded.horses[0].speed, 81.2);
+  verified(loaded);
+
+  const [mare] = loaded.horses;
+  develop(loaded, mare, 3, 3);
+  assert.equal(mare.stamina, 81.2); // +1.9 instead of +2.5
+  assert.equal(G.validated(loaded).journal.legacyTrainingWeeks, 37);
+  verified(loaded);
+  rejected(loaded,
+    (x) => delete x.journal.legacyTrainingWeeks,
+    (x) => x.journal.legacyTrainingWeeks = x.week,
+    (x) => x.journal.legacyTrainingWeeks = x.week + 1,
+  );
+});
+
+test('Old births still verify and the next foal uses all recorded parent training', () => {
+  const s = G.newSave(1, 2, 2468);
+  for (const i of [0, 1]) for (const h of s.horses) G.train(s, h, i, true);
+  const child = G.breed(s, ...s.horses, 'Breeze');
+  G.awardMilestones(s);
+  assert.equal(child.parentBonus, 1);
+  verified(s);
+  // Recorded with the same seed and drills before parental development was introduced.
+  const original = [75, 63, 74, 73];
+  s.journal.rules = 1;
+  s.journal.origins[2].stats = original;
+  G.stats.forEach((k, i) => (child[k] = original[i]));
+  delete child.parentBonus;
+  const imported = verifyCareer(s);
+  assert.equal(imported.status, 'Verified');
+  const loaded = G.validated(s);
+  assert.deepEqual(loaded, imported.career);
+  assert.equal(loaded.journal.legacyFoals, 1);
+  assert.equal(G.development(loaded, child).progress, 0);
+  const next = G.breed(loaded, ...loaded.horses.slice(0, 2), 'Brook');
+  assert.equal(next.parentBonus, 1);
+  G.awardMilestones(loaded);
+  verified(loaded);
+  rejected(loaded,
+    (x) => delete x.journal.legacyFoals,
+    (x) => x.journal.legacyFoals++,
+    (x) => x.journal.legacyFoals = 3,
+    (x) => x.horses[3].parentBonus++,
+    (x) => x.horses[3].speed = ++x.journal.origins[3].stats[0],
+  );
+});
+test('The same seed and breeding choices repeat a rare variation after reload', () => {
+  const s = G.newSave(7, 10, 25);
+  const reloaded = G.validated(JSON.parse(JSON.stringify(s)));
+  const foal = G.breed(s, ...s.horses, 'Nova');
+  assert.ok(foal.mutation);
+  assert.deepEqual(G.breed(reloaded, ...reloaded.horses, 'Nova'), foal);
+  G.awardMilestones(s);
+  verified(s);
+  rejected(s, (x) => x.journal.origins[2].mutation = x.horses[2].mutation = '');
+});
+
+test('Verification replays analog controls, taps, discoveries and finishes instead of trusting prizes', () => {
+  const s = G.newSave(3, 8, 123);
+  const h = s.horses[0];
+  recordedRace(s, h, 0, true);
+  const race = s.journal.actions[0];
+  assert.equal(race[0], 'race');
+  assert.equal(race[3].length, 9 * 6);
+  assert.ok(race[3][7] > 0 && race[3][7] < 1);
+  assert.ok(h.known);
+  verified(s);
+  rejected(s,
+    (x) => x.journal.actions[0][3] = null,
+    (x) => x.journal.actions[0][3][0] = 1,
+    (x) => x.journal.actions[0][3][1] = -1,
+    (x) => x.journal.actions[0][3][3] = 0,
+    (x) => x.journal.actions[0][3][6] = 0,
+    (x) => x.journal.actions[0][3][5] = 2,
+    (x) => x.journal.actions[0][3].push(20000, 0, 0, 0, 0, 0),
+    (x) => x.journal.actions[0][4] = race[4] === 1 ? 2 : 1,
+    (x) => x.journal.actions[0][5] = x.log[0].time = x.times[0] = 20,
+    (x) => x.journal.actions[0][6].pop(),
+    (x) => x.log[0].prize++,
+    (x) => x.horses[0].known = false,
+    (x) => x.totals.wins++,
+    (x) => x.achieved.push(9),
+  );
+});
+
+test('A replay can reproduce race income, a bloodline, an auction, staff and an invitational', () => {
+  const s = G.newSave(1, 2, 177);
+  const [dam, sire] = s.horses;
+  for (let i = 0; i < 8; i++) {
+    recordedRace(s, dam);
+    G.rest(s, dam);
+  }
+  assert.ok(G.foundLine(s, dam, 'speed', 'Skies'));
+  assert.ok(!G.foundLine(s, dam, 'stamina', 'Another'));
+  const child = G.breed(s, dam, sire, 'Sky Blue');
+  assert.deepEqual(child.lines, [0]);
+  G.awardMilestones(s);
+  const sale = verified(s);
+  const l = G.lot(sale, 0);
+  assert.ok(G.inspect(sale, l.id));
+  assert.ok(G.bid(sale, l.id, l.top).won);
+  assert.equal(sale.journal.origins.at(-1).source, 'auction');
+  verified(sale);
+  rejected(sale,
+    (x) => x.horses.at(-1).auction++,
+    (x) => x.horses.at(-1).budget++,
+    (x) => x.lines[0].stat = 'stamina',
+    (x) => x.journal.actions.at(-1)[1]++,
+  );
+  assert.ok(G.build(s, 1));
+  assert.ok(G.hire(s, 1));
+  G.rest(s, dam);
+  assert.ok(G.commission(s, dam, 0, 'Valley Cup'));
+  recordedRace(s, dam, 13);
+  verified(s);
+  rejected(s, (x) => x.book.stars++, (x) => x.book.booking.done = false);
+});
+
+test('Rolling result and ledger limits leave the complete replay and estate purchases intact', () => {
+  const s = G.newSave(1, 2, 57);
+  const [dam, sire] = s.horses;
+  for (let i = 0; i < 52; i++) {
+    const h = i < 10 && i % 2 ? sire : dam;
+    recordedRace(s, h);
+    assert.ok(G.feed(s, h, 0));
+    G.awardMilestones(s);
+    if (i >= 10) G.rest(s, h);
+  }
+  assert.equal(s.log.length, 50);
+  assert.equal(s.book.ledger.length, 80);
+  assert.equal(s.journal.actions.filter(([kind]) => kind === 'race').length, 52);
+  assert.ok(G.cast(s, dam, 0));
+  assert.ok(G.equip(s, 1));
+  verified(s);
+  rejected(s, (x) => x.journal.actions[0][5]++);
+});
+
+test('Retirement, rescue and further training survive a complete replay', () => {
+  const s = G.newSave(5, 9, 13);
+  const [dam] = s.horses;
+  for (let i = 0; i < 96; i++) {
+    G.groom(s, dam, 6);
+    G.awardMilestones(s);
+    G.rest(s, dam);
+  }
+  const rescue = G.rescue(s);
+  assert.ok(rescue);
+  G.train(s, rescue, 0, false, 1.5);
+  assert.equal(s.journal.origins.at(-1).source, 'rescue');
+  assert.equal(s.journal.actions.length, 194);
+  verified(s);
+});
+
+test('Invalid commands, extra data, missing histories and unearned progress never verify', () => {
+  const s = G.newSave(1, 2, 91);
+  G.groom(s, s.horses[0], 6);
+  G.train(s, s.horses[0], 1, true, 3);
+  verified(s);
+  rejected(s,
+    (x) => delete x.journal,
+    (x) => x.journal.rules++,
+    (x) => x.journal.founders.reverse(),
+    (x) => x.journal.actions.shift(),
+    (x) => x.journal.actions.reverse(),
+    (x) => x.journal.actions[0].push('extra'),
+    (x) => x.journal.actions[0][2] = 100,
+    (x) => x.journal.actions[1][4] = 3.01,
+    (x) => x.journal.actions[1][4] = 2.9,
+    (x) => x.journal.actions[1][3] = 'false',
+    (x) => x.journal.actions.push(['line', 1, 'speed', 'Sky']),
+    (x) => x.journal.actions.push(['post', 10000]),
+    (x) => x.journal.actions.push(['groom', 21, 3]),
+    (x) => x.horses[0].pacePenalty = -1,
+    (x) => x.horses[0].sessions++,
+    (x) => x.book.opening = x.funds = 999999,
+    (x) => x.verified = true,
+  );
+});
+
+test('Versions one through four stay playable as Legacy and cannot gain verification by upgrading', () => {
+  for (let version = 1; version <= 4; version++) {
+    const s = G.newSave();
+    s.version = version;
+    assert.equal(verifyCareer(s).status, 'Legacy');
+    const old = G.validated(s);
+    assert.equal(old.version, 4);
+    assert.equal(old.journal, undefined);
+    G.rest(old, old.horses[0]);
+    assert.equal(verifyCareer(old).status, 'Legacy');
+    old.version = 5;
+    assert.equal(verifyCareer(old).status, 'Unverified');
   }
 });

@@ -379,7 +379,12 @@ function woodland(scene, stable, R, maps, params, sun) {
     c.multiplyScalar(2.15).toArray(lc, lc.length);
     c.toArray(lc, lc.length);
   }
-  function tree(x, z, H, poplar = false, hero = false) {
+  function tree(x, z, H, poplar = false, hero = false, pigment) {
+    if (params.estate && z > -65 && z < -17) {
+      // Keep trunks off the training straight and both of its bends.
+      const radius = Math.hypot(Math.max(0, Math.abs(x) - 45), Math.max(0, z + 41));
+      if (Math.abs(radius - 19) < 4.7) return;
+    }
     if (stable && !hero && x > 0) {
       const angle = Math.atan2(z + 1.8, x + 4.3);
       const open = clamp((Math.abs(angle - 0.108) - 0.084) * 7);
@@ -390,7 +395,7 @@ function woodland(scene, stable, R, maps, params, sun) {
       z0 = z + (R() - 0.5) * H * 0.054;
     const y0 = H * (poplar ? 0.39 : 0.24 + R() * 0.08),
       rootRadius = H * (poplar ? 0.012 : 0.021);
-    const c = color(hues[Math.floor(R() * hues.length)]).multiplyScalar(0.91 + R() * 0.41);
+    const c = color(pigment ?? hues[Math.floor(R() * hues.length)]).multiplyScalar(0.91 + R() * 0.41);
     c.multiply(params.vegetation);
     const size = Math.max(spread, H * 0.31) * 1.77;
     const j = soil.length / 3,
@@ -473,9 +478,24 @@ function woodland(scene, stable, R, maps, params, sun) {
     }
   }
   if (stable) {
-    tree(12.5, -5.3, 9, false, true);
-    tree(10.1, -8.65, 6.75, false, true);
-    tree(22, 9, 11, false, true);
+    if (params.estate) {
+      const crown = [0xffafbd, 0x749632, 0xe87a29, 0xb2c6bd][params.season];
+      for (const s of [-1, 1]) {
+        tree(s * 10.7, -5.5, 6.6, false, true, crown);
+        tree(s * 13.2, -16, 10, false, true);
+        for (let i = 0; i < 4; i++) {
+          tree(s * (7.7 + 1.52 * i), -15.9, 9 + R() * 3.4, true, true);
+          tree(s * 23.7, -1 + 5.2 * i, 7 + R() * 4.5, false, true);
+          tree(s * 18, 22 + 5 * i, 6 + R() * 2, false, true, i % 2 ? crown : undefined);
+        }
+        for (let i = 0; i < 8; i++)
+          tree(s * (1 + 5.6 * i), -30 - R() * 4, 6 + R() * 7, false, true);
+      }
+    } else {
+      tree(12.5, -5.3, 9, false, true);
+      tree(10.1, -8.65, 6.75, false, true);
+      tree(22, 9, 11, false, true);
+    }
     for (let i = 0; i < 83; i++) {
       let a = R() * TAU,
         r = 33 + R() * 66;
@@ -605,7 +625,7 @@ function woodland(scene, stable, R, maps, params, sun) {
   };
 }
 
-function pasture(scene, R) {
+function pasture(scene, R, estate) {
   const p = [],
     cols = [];
   const tint = [0x7d9b41, 0x829d36, 0x779039, 0xb8c456, 0xb6b444, 0x9fac4a];
@@ -615,6 +635,7 @@ function pasture(scene, R) {
       d = 2.8 + R() * R() * 18.1;
     const cx = d * Math.cos(theta),
       cz = d * Math.sin(theta);
+    if (estate && (cz < 0 || Math.abs(cx) < 3.5 || Math.hypot(cx, cz - 1) < 5)) continue;
     const flower = R() < 0.084,
       patchHeight = 0.041 + Math.pow(R(), 1.65) * 0.087;
     const c = color(tint[Math.floor(R() * tint.length)]);
@@ -764,26 +785,30 @@ const LIGHT = {
     intensity: 2.68,
   },
 };
-export function createLand(scene, { mode = 'stable', seed = 4, light = 'golden' } = {}) {
-  const stable = mode === 'stable',
+export function createLand(scene, { mode = 'stable', seed = 4, light = 'golden', season = 0 } = {}) {
+  const estate = mode === 'estate',
+    stable = estate || mode === 'stable',
     R = random(seed);
-  const params = { ...(LIGHT[light] || LIGHT.golden) };
+  const params = { ...(LIGHT[light] || LIGHT.golden), estate, season };
+  if (estate) {
+    params.ray = light === 'noon' ? [0.62, 1, 0.33] : [-0.95, light === 'sunset' ? 0.44 : 0.74, 0.44];
+  }
   params.fog = color(params.fog);
   params.vegetation = color(params.vegetation);
-  params.venue = stable ? 0 : Number(seed);
+  params.venue = estate && season === 2 ? 82 : stable ? 0 : Number(seed);
   const maps = textures();
   const sunlight = vec(...params.ray).normalize();
-  scene.fog = new T.FogExp2(params.fog, stable ? 0.0057 : 0.00269);
+  scene.fog = new T.FogExp2(params.fog, estate ? 0.007 : stable ? 0.0057 : 0.00269);
   scene.background = params.fog.clone();
   const sky = skyDome(scene, maps, params, sunlight, Number(seed) || 0);
-  const hemi = new T.HemisphereLight(params.ambient, params.bounce, 1.38);
+  const hemi = new T.HemisphereLight(params.ambient, params.bounce, estate ? 1.24 : 1.38);
   const main = new T.DirectionalLight(params.key, params.intensity);
-  const edge = new T.DirectionalLight(light === 'sunset' ? 0xffcfbe : 0xffe2a5, stable ? 2.29 : 1.36);
-  edge.position.set(0.87, 0.27, 0.41);
+  const edge = new T.DirectionalLight(light === 'sunset' ? 0xffcfbe : 0xffe2a5, estate ? 1.12 : stable ? 2.29 : 1.36);
+  edge.position.set(0.87, 0.27, estate ? -0.68 : 0.41);
   const fill = new T.DirectionalLight(0xd4edff, 0.38);
   fill.position.set(-0.76, 0.21, 0.62);
   main.castShadow = true;
-  const width = stable ? 8.8 : 16;
+  const width = estate ? 28 : stable ? 8.8 : 16;
   Object.assign(main.shadow.camera, {
     left: -width,
     right: width,
@@ -793,9 +818,9 @@ export function createLand(scene, { mode = 'stable', seed = 4, light = 'golden' 
     far: 100,
   });
   main.shadow.camera.updateProjectionMatrix();
-  const res = 1536;
+  const res = estate ? 2048 : 1536;
   main.shadow.mapSize.set(res, res);
-  main.shadow.normalBias = stable ? 0.017 : 0.024;
+  main.shadow.normalBias = estate ? 0.034 : stable ? 0.017 : 0.024;
   main.shadow.bias = -0.00016;
   main.shadow.radius = 2;
   main.position.copy(sunlight).multiplyScalar(48);
@@ -803,7 +828,7 @@ export function createLand(scene, { mode = 'stable', seed = 4, light = 'golden' 
   field(scene, stable, maps);
   hills(scene, stable, R, light, maps, params.venue);
   const sway = woodland(scene, stable, R, maps, params, sunlight);
-  const grasses = stable ? pasture(scene, R) : null;
+  const grasses = stable ? pasture(scene, R, estate) : null;
   const flock = birds(scene, R);
   const right = vec(0, 1, 0).cross(sunlight).normalize(),
     up = sunlight.clone().cross(right);

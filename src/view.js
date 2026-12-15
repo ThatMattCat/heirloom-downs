@@ -2,6 +2,7 @@ import * as T from 'three';
 import { makeHorse } from './horse.js';
 import { createLand } from './land.js';
 import { buildPaddock } from './paddock.js';
+import { buildEstate } from './estate.js';
 import { pose, createTrack } from './track.js';
 import { appearance, clamp, silks, designs, metals } from './career.js';
 
@@ -239,6 +240,7 @@ export class World {
       this.props = null;
       this.land = null;
       this.ring = null;
+      this.tour = null;
     }
     this.renderer.renderLists.dispose();
   }
@@ -328,6 +330,19 @@ export class World {
     this.face = -0.37;
     this.zoomTo = 1;
   }
+  estate(s) {
+    this.clear();
+    this.mode = 'estate';
+    this.cam.clearViewOffset();
+    this.focus.set(0, 0, -2);
+    this.face = this.angle = 0;
+    this.zoom = this.zoomTo = 1;
+    this.scene = new T.Scene();
+    this.land = createLand(this.scene, {
+      mode: 'estate', light: designs[s.book.style].sky, season: Math.floor(s.week / 6) % 4,
+    });
+    this.tour = buildEstate(this.scene, s, this.land.maps, { contact, monument, dispose });
+  }
   race(c, runners) {
     this.clear();
     this.rushEase = 0;
@@ -372,9 +387,14 @@ export class World {
     if (!scene) return;
     u.late.value = 0;
     u.rush.value = 0;
-    if (this.mode === 'stable') {
+    if (this.mode === 'stable' || this.tour) {
       this.angle += (this.face - this.angle) * (1 - exp(-dt * 9));
       this.zoom += (this.zoomTo - this.zoom) * (1 - exp(-dt * 8));
+    }
+    if (this.tour) {
+      u.focal.value = this.tour.update(t, dt, cam, this.angle, this.zoom);
+      u.strength.value = 0.6 + 0.65 * clamp((14 - u.focal.value) / 6, 0, 1);
+    } else if (this.mode === 'stable') {
       const narrow = this.narrow,
         full = this.showcase,
         aspect = w / h;

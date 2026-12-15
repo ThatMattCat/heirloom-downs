@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { estateBatch } from './estate-batch.js';
 
 const HALF = Math.PI / 2,
   PI = Math.PI,
@@ -115,7 +116,7 @@ function swallowtails(group) {
   };
 }
 
-export function buildPaddock(scene, themePalette) {
+export function buildPaddock(scene, themePalette, estate = false) {
   let seed = 4572;
   const R = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
   const choose = (arr) => arr[Math.floor(R() * arr.length)];
@@ -148,53 +149,11 @@ export function buildPaddock(scene, themePalette) {
   }
   const dice = (c, lo = 0.86, hi = 1.03) => C(c).multiplyScalar(lo + (hi - lo) * R());
 
-  // Static timberwork shares three meshes, including the handrails and mouldings.
-  const cube = new T.BoxGeometry(1, 1, 1),
-    round = new T.CylinderGeometry(1, 1, 1, 10),
-    bush = new T.IcosahedronGeometry(1, 0),
-    bulb = new T.SphereGeometry(1, 8, 6),
+  const bush = new T.IcosahedronGeometry(1, 0),
     cap = new T.ConeGeometry(1, 1, 4).rotateY(PI / 4),
     slab = new T.PlaneGeometry(1, 1),
     petal = new T.OctahedronGeometry(1),
     planter = new T.CylinderGeometry(1, 0.665, 1, 12);
-  const mainMat = new T.MeshLambertMaterial(),
-    plantMat = new T.MeshLambertMaterial({ side: T.DoubleSide });
-  let batches = new Map();
-  const dummy = new T.Object3D(),
-    frame = new T.Matrix4();
-  function push(shape, c, x, y, z, w, h, d, rx = 0, ry = 0, rz = 0) {
-    let q = batches.get(shape);
-    if (!q) {
-      q = [];
-      batches.set(shape, q);
-    }
-    dummy.position.set(x, y, z);
-    dummy.rotation.set(rx, ry, rz, 'YXZ');
-    dummy.scale.set(w, h, d);
-    dummy.updateMatrix();
-    q.push([dummy.matrix.clone().premultiply(frame), c.isColor ? c : C(c)]);
-  }
-  const box = (...a) => push(cube, ...a);
-  const cyl = (...a) => push(round, ...a);
-  const globe = (...a) => push(bulb, ...a);
-  function set(x, y, z, angle = 0) {
-    frame.makeRotationY(angle).setPosition(x, y, z);
-  }
-  function flush(name, cast = false) {
-    for (const [shape, q] of batches) {
-      let m = new T.InstancedMesh(shape, shape === slab ? shadeMat : mainMat, q.length);
-      m.name = name;
-      q.forEach(([mat, col], i) => {
-        m.setMatrixAt(i, mat);
-        m.setColorAt(i, col);
-      });
-      m.castShadow = cast && shape !== slab;
-      m.receiveShadow = shape !== slab;
-      if (shape === slab) m.renderOrder = 1;
-      obj.add(m);
-    }
-    batches.clear();
-  }
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 96;
   let ctx = canvas.getContext('2d');
@@ -211,6 +170,7 @@ export function buildPaddock(scene, themePalette) {
     opacity: 0.65,
     map: soft,
   });
+  const { box, cyl, globe, push, set, flush } = estateBatch(obj, slab, shadeMat);
   const shade = (x, z, w, d) => push(slab, 0x22210f, x, -0.028, z, w, d, 1, -HALF);
   function mortise(c, x0, y0, x1, y1, z, w = 0.09, d = 0.07) {
     let a = Math.atan2(y1 - y0, x1 - x0);
@@ -424,8 +384,20 @@ export function buildPaddock(scene, themePalette) {
       box(dice(west), 0, 3.469 + 0.098 * i, 0.31, 5.035 * (1 - (i + 0.16) / 15), 0.1, 1.88);
     roofZ(0, 3.29, -0.57, 5.73, 4.62, 1.66, red2, red, 11);
     box(0x152421, 0, 1.582, 1.26, 3.99, 3.23, 0.05);
-    box(0x4e5b4b, 0, 1.25, 1.297, 1.16, 2.5, 0.02);
-    box(0xa99b63, 0, 0.45, 1.307, 1.14, 0.9, 0.02);
+    if (estate) {
+      // Receding timbers and a strip of light at the far end of the aisle.
+      box(0x171c1b, 0, 1.5, 1.292, 2.2, 3, 0.012);
+      for (let i = 0; i < 4; i++) {
+        const r = 0.86 - 0.18 * i;
+        for (const s of [-1, 1])
+          box(0x4a3928, r * s, 1.34, 1.312, 0.08 - i * 0.016, 2.74 - 0.41 * i, 0.01);
+        box(0x61432d, 0, 2.71 - i * 0.205, 1.313, r * 2, 0.07, 0.015);
+      }
+      box(0x957644, 0, 1.1, 1.314, 0.5, 1.4, 0.012);
+    } else {
+      box(0x4e5b4b, 0, 1.25, 1.297, 1.16, 2.5, 0.02);
+      box(0xa99b63, 0, 0.45, 1.307, 1.14, 0.9, 0.02);
+    }
     for (let s of [-1, 1]) {
       let x = s * 1.615;
       box(door, x, 1.476, 1.337, 1.389, 2.958, 0.079);
@@ -442,8 +414,10 @@ export function buildPaddock(scene, themePalette) {
     }
     box(iron, 0, 3.038, 1.505, 4.913, 0.092, 0.12);
     box(cornice, 0, 3.24, 1.445, 5.22, 0.22, 0.202);
-    box(door, 0, 3.843, 1.302, 1.05, 0.88, 0.081);
-    for (let j = 0; j < 5; j++) box(slate, 0, 3.52 + j * 0.154, 1.378, 1.012, 0.069, 0.104, 0.205);
+    if (!estate) {
+      box(door, 0, 3.843, 1.302, 1.05, 0.88, 0.081);
+      for (let j = 0; j < 5; j++) box(slate, 0, 3.52 + j * 0.154, 1.378, 1.012, 0.069, 0.104, 0.205);
+    }
     cupola(0, E + RISE - 0.221, -D / 2);
   }
   function bouquet(x, y, z, r, full = false) {
@@ -542,7 +516,8 @@ export function buildPaddock(scene, themePalette) {
       }
     }
   }
-  set(16.3, 0, 14.1, -HALF);
+  if (estate) set(0, 0, -7);
+  else set(16.3, 0, 14.1, -HALF);
   stable();
   for (let s of [-1, 1]) {
     for (let i = 0; i < 4; i++) bouquet(s * (2.3 + 0.38 * i), 0.65 + 0.13 * R(), 1.79 - 0.33 * i, 0.42);
@@ -553,7 +528,7 @@ export function buildPaddock(scene, themePalette) {
       bouquet(dx, 0.641 + 0.15 * R(), dz, 0.56);
     }
   }
-  flush('Stud farm');
+  flush('Stud farm', estate);
 
   set(0, 0, 0);
   // A pair of white three-board rings, with latches and a cross-braced entry.
@@ -603,6 +578,32 @@ export function buildPaddock(scene, themePalette) {
     }
     if (hero) shade(0, 0, w * 1.8, 0.77);
   }
+  if (estate) {
+    // Two grazing fields flank the drive. Splay the corners around the fountain.
+    for (const side of [-1, 1]) {
+      const path = [
+        [3.5, 4.5], [5.6, 0], [11, 0], [13.6, 0], [21, 0],
+        [21, 14], [5.6, 14], [3.5, 12], [3.5, 4.5],
+      ];
+      for (let i = 1; i < path.length; i++) {
+        const [x, z] = path[i - 1], [u, v] = path[i];
+        const count = Math.ceil(Math.hypot(u - x, v - z) / 2.8);
+        const dx = (u - x) * side / count, dz = (v - z) / count;
+        for (let j = 0; j < count; j++) {
+          const px = side * x + j * dx, pz = z + j * dz;
+          post(px, pz, 0, true, !j && (i === 3 || i === 4));
+          if (i === 1 || i === 8 || i === 2 && !j) {
+            set(px, 0, pz, -side * HALF);
+            basket();
+          }
+          if (i === 3 && side < 0) rails(px + dx, pz + dz, px, pz, true, true);
+          else rails(px, pz, px + dx, pz + dz, true, i === 3);
+        }
+      }
+    }
+    flush('Estate paddocks');
+    return;
+  }
   const n = 18;
   const ring = Array.from({ length: n }, (_, i) => {
     const a = ((i - 0.26) * TAU) / n;
@@ -636,7 +637,7 @@ export function buildPaddock(scene, themePalette) {
     }
     post(x1, z1, 0, false);
   }
-  flush('Grazing fields');
+  flush('Grazing fields', false);
   set(0, 0, 0);
 
   // Soft occlusion beneath the barrel and on the grass below the four hooves.
@@ -767,7 +768,7 @@ export function buildPaddock(scene, themePalette) {
   flowers.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
   flowers.setIndex(idx);
   flowers.computeVertexNormals();
-  plantMat.vertexColors = true;
+  const plantMat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
   const flora = new T.Mesh(flowers, plantMat);
   flora.receiveShadow = true;
   flora.name = 'Wild marjoram and oxeye daisies';

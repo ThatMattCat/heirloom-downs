@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "verify": "node verify.mjs",
     "build": "node src/build.cjs",
     "test": "node --test tests.mjs"
   },

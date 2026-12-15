@@ -26,6 +26,8 @@ On touchscreens, drag anywhere in the lower left to steer and adjust pace. Slide
 
 ## The estate
 
+Choose **Estate → View estate** to tour your grounds. The stable wears your colours and the newest sculpture takes pride of place in the fountain. Use the arrows in Paddocks or Legends to see every horse or casting. Each building you add opens a new view. Drag to rotate, zoom with the wheel or + and −, and use Aerial to see the whole estate. The eye button hides the controls for a clean picture. Tap the scene or press Escape to bring them back. Touring costs nothing and leaves the week unchanged.
+
 Open Estate for the seasonal sale. Click the coin balance to see the current year’s accounts, cumulative totals since upgrading and the last 80 transactions. Regular race entries and rest remain free. No purchase creates debt or automatically renews.
 
 Permanent buildings benefit the whole stable, including future foals. See [Career balance](BALANCE.md) for the pricing decisions and examples of training one horse or a breeding pair.
@@ -78,7 +80,13 @@ Horses mature on Early, Balanced, Late or Enduring curves. Retirement comes at s
 
 Parents pass on their genetic ceilings. Training does not change those genes. The barn previews compatibility and potential. Direct descendants and siblings cannot pair. Shared distant ancestry lowers ceilings and the total budget. Silver requires two recessive alleles. A horse can found a line after three wins. Each inherited line grants three starting points in its chosen skill, capped at six per skill and subject to genetic limits.
 
-Founding horses train at their usual rates. For every other horse, including auction purchases and replacement runners, the final 32 points of the shared budget train at 15% of the usual rate plus 8 percentage points per distinct inherited line, up to 100%. A horse with two lines trains those points at 31%. Founding a line helps future offspring only. Check the breeding barn for the projected rate before choosing a pair.
+**Train both parents for up to eight extra starting points.** Development is the share of the points available at birth or purchase that a horse has earned through training. Each parent can add two points, and the less developed parent determines four more. One fully trained horse with an untouched partner gives +2. Two horses at 50% give +6. Reach 70% on both for +8. Retired horses keep their progress. Hired studs contribute zero.
+
+The breeding barn previews how the points will be split among the skills you trained. This bonus stacks with bloodlines, within the foal’s starting skill limits and shared budget. Foals begin at 0% development, so they’ll need training of their own to pass on a bonus.
+
+**Founding horses earn 75% of normal training gains after 70% development.** They reach their full breeding contribution before the slowdown starts. If a drill crosses 70%, only the part beyond that mark slows down. Existing careers keep all points already earned.
+
+For every other horse, including auction purchases and replacement runners, the final 32 points of the shared budget train at 15% of the usual rate plus 8 percentage points per distinct inherited line, up to 100%. A horse with two lines trains those points at 31%. Founding a line helps future offspring only. Check the breeding barn for the projected rate before choosing a pair.
 
 ### Talents
 
@@ -91,7 +99,27 @@ There are 25 ordinary talents and one legendary talent, Crown Fire. A horse can 
 
 ## Saves and upgrades
 
-Progress is stored locally in the browser. Use Settings → Export save before updating the file, moving sites or clearing data. Import that JSON in the new game. If the original save is visible in the same browser storage, the game can migrate it automatically. Version 4 uses a separate save key.
+Progress is stored locally in the browser. Use Settings → Export save before updating the file, moving sites or clearing data. Import that JSON in the new game. The game checks version 5 storage first, then looks for earlier saves. Older careers continue as **Legacy** with their existing progress. The earlier browser storage keys stay intact.
+
+Existing foals keep their original stats. Version 5 careers count all recorded training toward future foals. Versions 1–4 use the original stats for founding horses. For other horses whose starting stats were never recorded, the game counts gains from the first load after the update.
+
+### Verified careers
+
+New careers use version 5. Choose **Settings → Verify career** to check the current save offline. The game also checks a version 5 file before asking to replace your career. If the replay fails, the existing stable stays in place. Versions 1–4 lack the complete history required for verification.
+
+Each new career records its founding pair, estate seed, the original traits of each horse, and the choices made in the stable. Breeding uses the seed and foal number, so reloading and repeating the same pairing and service gives the same foal. Each finished race records changes to the controls at 60 steps per second. The journal keeps these records even after results and transactions leave the short lists shown in the game. A long career can outgrow browser storage. Export your progress if you see a storage warning. Imported files can be up to 16 MiB.
+
+**Verified** means the game could reproduce the career under its recorded rules. Offline verification cannot establish who played, prevent automation, or rule out a player trying multiple valid histories and choosing the best one. A screenshot or a label in a file is insufficient evidence for a competition.
+
+To check someone else's export without opening the game or replacing your stable, run this in a trusted copy of the project with Node.js.
+
+```sh
+npm run verify -- path/to/career.json
+```
+
+The command exits with 0 for Verified, 1 for Legacy or Unverified, and 2 for usage or file errors. For a future competition, call `verifyCareer(parsedSave)` from `src/verification.js` on the organizer's machine. Only a Verified result contains a reconstructed `career`. Select runners from that career. Local loading and `validated()` check save structure only.
+
+### Older saves
 
 Version 2 and 3 careers keep their horses, stats, funds and buildings. Retirement moves forward one year. Active horses keep at least 12 weeks or their remaining time under the previous rules, whichever is shorter. Retired horses stay retired. The six-week training history starts empty on upgrade. For version 2, the estate ledger starts with the imported balance because earlier transactions are unavailable.
 
@@ -118,9 +146,13 @@ Installation fetches the pinned build dependencies. After that, rebuilding works
 | src/main.js | Screens, player input, training, race flow, HUD and replay |
 | src/career.js | Horses, breeding, calendar, competition, sales, accounts and saves |
 | src/sim.js | Fixed-step race physics, passing and AI |
+| src/race-record.js | Live race input recording and independent race replay |
+| src/verification.js, verify.mjs | Career reconstruction and command-line verification |
 | src/horse.js | Sculpted skin, skeleton, tack and rider animation |
 | src/land.js | Sky, vegetation, lighting and shadows |
-| src/paddock.js | Estate, garden and stable props |
+| src/paddock.js | Stable, fences and paddock planting |
+| src/estate.js | Estate tour, camera moves, horses and collections |
+| src/estate-batch.js, src/gardens.js, src/facilities.js, src/fountain.js | Instanced scenery, garden paths, upgrades and fountain |
 | src/track.js | Track coordinates, stands, spectators and starting gates |
 | src/view.js | Cameras, lighting, sculpture gallery and full-screen effects |
 | src/sounds.js | Procedural Web Audio sound effects |

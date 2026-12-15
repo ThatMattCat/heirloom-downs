@@ -3099,6 +3099,38 @@ kbd {
 .prizecup {
   display: inline-flex;
 }
+.development {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+}
+.development > .between {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.development .split > div {
+  min-width: 0;
+}
+.development-track {
+  position: relative;
+  height: 6px;
+  margin-top: 5px;
+  background: #fff2;
+  border-radius: 4px;
+}
+.development-track i {
+  display: block;
+  height: 100%;
+  background: var(--gold);
+  border-radius: inherit;
+}
+.development-track::after {
+  content: '';
+  position: absolute;
+  inset: -2px auto -2px var(--target);
+  width: 2px;
+  background: var(--paper);
+}
 .breedextras {
   margin: 13px 0 8px;
 }
@@ -3658,5 +3690,258 @@ kbd {
   }
   .clue {
     padding-top: 6px;
+  }
+}
+
+/* Full-screen estate tour */
+.shop .tourlink {
+  min-height: 40px;
+  padding: 8px 15px;
+  font-size: 14px;
+}
+.tour {
+  --edge: clamp(16px, 3vw, 54px);
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: max(22px, env(safe-area-inset-top)) var(--edge) max(26px, env(safe-area-inset-bottom));
+  color: #fffaf0;
+  background: linear-gradient(#071e23ae, #0b242900 21%, #07221b00 71%, #031815bf);
+  text-shadow: 0 2px 9px #041616b0;
+}
+.tour.hidden {
+  display: none;
+}
+.tourhead,
+.tourfoot {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
+}
+.tourhead .btn,
+.tour nav,
+.touritem:not(:empty) {
+  background: #092922db;
+  backdrop-filter: blur(14px);
+  border: 1px solid #fff2ca66;
+  box-shadow: 0 6px 24px #0819122e;
+}
+.tourhead .btn {
+  justify-self: start;
+  padding: 9px 17px;
+  border-radius: 24px;
+}
+.tourhead .btn:hover {
+  background: #092922;
+}
+.tour .row {
+  justify-self: end;
+  gap: 8px;
+}
+.tourtitle {
+  text-align: center;
+  max-width: 57vw;
+}
+.tourtitle h1 {
+  font-size: clamp(32px, min(4vw, 6.6vh), 66px);
+  letter-spacing: -0.033em;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+  text-shadow: 0 2px 13px #04161a94;
+}
+.tourtitle small {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 13px;
+  color: #ffdfa0;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+}
+.tourtitle small::before,
+.tourtitle small::after {
+  content: '';
+  width: 40px;
+  height: 1px;
+  background: linear-gradient(to right, transparent, var(--gold));
+}
+.tourtitle small::after {
+  transform: rotate(180deg);
+}
+.tourfoot {
+  align-items: end;
+}
+.tourhint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  font-size: 13px;
+  height: 50px;
+}
+.tourfoot .row {
+  margin-bottom: 5px;
+}
+.tourcenter {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+}
+.tour nav {
+  display: flex;
+  gap: 3px;
+  padding: 5px;
+  border-radius: 32px;
+}
+.tour nav button {
+  padding: 0 clamp(10px, 1.1vw, 22px);
+  height: 44px;
+  font-size: 14px;
+  border-radius: 22px;
+}
+.tour nav [aria-pressed=true] {
+  background: linear-gradient(110deg, #ffe3a0, #eac072);
+  color: var(--ink);
+}
+.touritem:not(:empty) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+  border-radius: 42px;
+  padding: 7px;
+}
+.touritem div {
+  min-width: 163px;
+  padding: 0 10px;
+}
+.touritem b {
+  display: block;
+  font: 700 24px/1.1 var(--serif);
+}
+.touritem small {
+  font-size: 11px;
+  color: #efd7a9;
+}
+.touritem button {
+  background: #ffffff0a;
+  border-color: #ffffff40;
+}
+@media (max-width: 1240px) {
+  .tour nav:has(> :nth-child(5)) button[aria-pressed=false] span {
+    display: none;
+  }
+  .tour nav button {
+    min-width: 44px;
+  }
+}
+@media (max-width: 740px) {
+  .shop .modalhead {
+    flex-wrap: wrap;
+  }
+  .shop .tourlink {
+    order: 1;
+    width: 100%;
+  }
+  .tourhead {
+    gap: 6px;
+  }
+  .tourhead .btn {
+    font-size: 0;
+    gap: 0;
+    padding: 0;
+    width: 44px;
+  }
+  .tourhead .btn svg {
+    width: 19px;
+  }
+  .tourhead [data-go="full"],
+  .tourhint {
+    display: none;
+  }
+  .tourtitle h1 {
+    font-size: clamp(24px, 6.4vw, 36px);
+  }
+  .tourtitle small {
+    font-size: 9px;
+    letter-spacing: 0.14em;
+    gap: 6px;
+  }
+  .tourtitle small::before,
+  .tourtitle small::after {
+    width: 20px;
+  }
+  .tourfoot {
+    display: flex;
+    justify-content: center;
+  }
+  .tourfoot > .row {
+    position: absolute;
+    top: max(88px, 14vh);
+    right: var(--edge);
+    flex-direction: column-reverse;
+  }
+  .tour nav button[aria-pressed=false] span {
+    display: none;
+  }
+  .tour nav {
+    gap: 0;
+  }
+  .tour nav button {
+    min-width: min(44px, 11vw);
+    padding: 0 8px;
+    font-size: 12px;
+    gap: 5px;
+  }
+  .touritem b {
+    font-size: 21px;
+  }
+  .touritem div {
+    max-width: 52vw;
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 510px) {
+  .tour nav:has(> :nth-child(6)) button span {
+    display: none;
+  }
+  .tour nav:has(> :nth-child(6)) button[aria-pressed=true] span {
+    display: block;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    width: 100%;
+    color: var(--paper);
+    font-size: 12px;
+    padding-top: 4px;
+    text-shadow: 0 1px 5px #000;
+  }
+  .tour nav {
+    position: relative;
+  }
+}
+@media (max-height: 520px) {
+  .tour {
+    padding-block: 10px;
+  }
+  .tourtitle h1 {
+    font-size: 26px;
+  }
+  .tourcenter {
+    gap: 5px;
+  }
+  .touritem:not(:empty) {
+    padding: 3px;
+  }
+  .touritem b {
+    font-size: 18px;
+  }
+  .touritem small {
+    font-size: 10px;
   }
 }
