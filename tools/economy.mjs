@@ -138,20 +138,22 @@ async function main() {
   const snapshots = rows.map(row => JSON.stringify(row)).join('\n') + '\n';
   const metrics = metricsCsv(rows);
   const provenance = { node: process.version, simulatorSha256, snapshotsSha256: sha256(snapshots) };
+  // The reference may be this directory's previous metrics.csv. Never replace
+  // it on a mismatch, or the next check would accept the regression.
+  if (config.expected !== undefined && metrics !== config.expected) {
+    const expected = config.expected.split('\n'), actual = metrics.split('\n');
+    const i = actual.findIndex((line, index) => line !== expected[index]);
+    const line = i < 0 ? actual.length : i;
+    throw Error('Economy regression on CSV line ' + (line + 1) +
+      '\nExpected ' + expected[line] + '\nReceived ' + actual[line] +
+      '\nReports unchanged. Use a separate --out without --check to inspect the new results.');
+  }
   publish(join(config.out, 'snapshots.jsonl'), snapshots);
   publish(join(config.out, 'metrics.csv'), metrics);
   publish(join(config.out, 'summary.json'), JSON.stringify({ ...report, provenance }, null, 2) + '\n');
   console.log(formatSummary(report));
-  if (config.expected !== undefined) {
-    if (metrics !== config.expected) {
-      const expected = config.expected.split('\n'), actual = metrics.split('\n');
-      const i = actual.findIndex((line, index) => line !== expected[index]);
-      const line = i < 0 ? actual.length : i;
-      throw Error('Economy regression on CSV line ' + (line + 1) +
-        '\nExpected ' + expected[line] + '\nReceived ' + actual[line]);
-    }
+  if (config.expected !== undefined)
     console.log('All ' + rows.length + ' snapshots match the regression fixture.');
-  }
 }
 
 main().catch(error => {

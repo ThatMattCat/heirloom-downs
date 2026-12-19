@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { matrix } from './tools/economy/matrix.mjs';
-import { raceIncome, runCareer } from './tools/economy/career.mjs';
+import { eventType, raceIncome, runCareer } from './tools/economy/career.mjs';
 import { summarize } from './tools/economy/report.mjs';
 import { RaceSim } from './src/sim.js';
 import { makeRace, ride, finishRace } from './src/race-record.js';
@@ -1391,6 +1391,20 @@ test('The six original scripts reproduce every column of the 18 default pilot sn
   assert.deepEqual(actual, expected);
 });
 
+test('Economy reports distinguish age races, graded fixtures, the Final, opens and hosted races', () => {
+  assert.deepEqual(G.courses.map(eventType), [
+    'open', 'graded', 'graded', 'graded', 'graded', 'graded', 'graded', 'graded',
+    'graded', 'age', 'age', 'graded', 'open',
+  ]);
+  const s = G.newSave(1, 2, 1);
+  for (const tier of G.shows.keys()) {
+    const event = G.showCourse(s, tier, 'Estate Cup');
+    assert.equal(eventType(event), 'hosted');
+    assert.deepEqual(raceIncome(event, { place: 1, prize: 0 }),
+      { purse: 0, firstBonus: 0, crownBonus: 0 });
+  }
+});
+
 test('Base purses exclude first-event and Triple Crown awards, even when earned together', () => {
   assert.deepEqual(raceIncome(G.courses[6], { first: true, crown: true, prize: 10250, place: 1 }),
     { purse: 4000, firstBonus: 250, crownBonus: 6000 });
@@ -1422,6 +1436,16 @@ test('Verified careers reconcile beyond capped histories and resume in canonical
   const changed = invoke('graded,selective', '--check', expected);
   assert.equal(changed.status, 1);
   assert.match(changed.stderr, /regression on CSV line 2/);
+  // Comparing a subset against the previous report must keep failing on retry.
+  const reports = () => ['snapshots.jsonl', 'metrics.csv', 'summary.json']
+    .map(name => readFileSync(join(out, name), 'utf8'));
+  const baseline = reports();
+  for (let i = 0; i < 2; i++) {
+    const mismatch = invoke('graded', '--check', join(out, 'metrics.csv'));
+    assert.equal(mismatch.status, 1);
+    assert.match(mismatch.stderr, /regression on CSV line 2/);
+    assert.deepEqual(reports(), baseline);
+  }
   assert.ok(both.endsWith(first));
   const rows = both.trimEnd().split('\n').map(line => JSON.parse(line));
   assert.deepEqual(rows.map(r => r.week), [24, 120, 240, 24, 120, 240]);
@@ -1488,6 +1512,15 @@ test('Reports use paired career deltas, count misses and reject partial or dupli
   assert.equal(match.n, 2);
   assert.equal(match.unmatched, 2);
   assert.equal(match.lateWeekly.median, 4.5);
+  // An estate that stops racing still contributes its cash change. Its late
+  // purse rate is undefined and must not become zero or a matched tie.
+  const idle = rows.find(r => r.policy === 'farmer' && r.seed === 6 && r.week === 240);
+  Object.assign(idle, { starts: 120, raceSeconds: 120, purse: 240 });
+  const [withIdle] = summarize(rows).comparisons;
+  assert.equal(withIdle.lateWeekly.n, 2);
+  assert.equal(withIdle.pursePerMinute.n, 2);
+  assert.equal(withIdle.latePursePerMinute.n, 1);
+  assert.equal(withIdle.latePursePerMinute.tied, 1);
   assert.throws(() => summarize(rows.slice(1)), /Incomplete/);
   assert.throws(() => summarize([...rows, rows[0]]), /Duplicate/);
   assert.throws(() => summarize([{ ...rows[0], finalReplay: 'Unverified' }]), /Unverified/);
