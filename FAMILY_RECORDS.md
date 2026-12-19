@@ -2,7 +2,7 @@
 
 **Approved implementation design · December 19, 2026**
 
-Based on [merged Phase 1](https://github.com/ThatMattCat/heirloom-downs/commit/26ea1155cb116158827eebc99d809908edfa0dc3). Matt approved implementation of this design and the [test protocol](ARCHIVE_EXPERIMENT.md). Prices remain experimental. See [HANDOFF.md](HANDOFF.md) for the tested scope.
+Based on [merged Phase 1](https://github.com/ThatMattCat/heirloom-downs/commit/26ea1155cb116158827eebc99d809908edfa0dc3). Matt approved implementation of this design and the [test protocol](ARCHIVE_EXPERIMENT.md). The [completed experiment](ARCHIVE_RESULTS.md) missed two pricing thresholds. Keep the tariff experimental and review the free records separately. See [HANDOFF.md](HANDOFF.md) for the tested scope.
 
 [Eligibility](#what-earns-a-display) · [Screens](#screens-and-presentation) · [Identity and records](#data-and-ownership) · [Purchases](#proposed-transaction) · [Replay](#migration-and-deterministic-replay) · [Delivery](#delivery-order-after-approval)
 

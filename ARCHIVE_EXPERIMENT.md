@@ -2,7 +2,7 @@
 
 **Experimental design · December 19, 2026 · implementation approved by Matt**
 
-Read the [product and replay contract](FAMILY_RECORDS.md) first. The new measurements here use the unchanged [Phase 1 merge](https://github.com/ThatMattCat/heirloom-downs/commit/26ea1155cb116158827eebc99d809908edfa0dc3). The following protocol was fixed before the experiment. See [HANDOFF.md](HANDOFF.md) for actual coverage and results.
+Read the [product and replay contract](FAMILY_RECORDS.md) first. The new measurements here use the unchanged [Phase 1 merge](https://github.com/ThatMattCat/heirloom-downs/commit/26ea1155cb116158827eebc99d809908edfa0dc3). The following protocol was fixed before the experiment. See [measured results and decisions](ARCHIVE_RESULTS.md) and [the handoff](HANDOFF.md).
 
 [Evidence](#evidence-from-phase-1) · [Sample](#controls-and-sample) · [Policies](#weekly-policies) · [Metrics](#qualification-and-affordability) · [Decision gates](#decision-gates) · [Verification](#verification-before-review)
 

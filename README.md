@@ -32,6 +32,8 @@ A winning descendant can earn a family display with either of your original foun
 
 ### Displaying a record on your estate
 
+This optional feature is under review in the Phase 2 source build. [The experiment](ARCHIVE_RESULTS.md) missed two pricing thresholds. The published game has not been updated.
+
 Use a horse’s record or **Estate → Archive** to preview a display. A free sample is available before you qualify. Review the names, price and remaining balance before confirming. The furnished wing costs **15,000 coins including the first display**. Each additional bay costs **5,000**. Both prices are experimental. Displays are permanent decorations with no income, training effect or weekly cost. Each eligible founder and heir combination and each qualifying runner can be commissioned once.
 
 The Archive joins the estate tour after your first purchase. The dated inscription preserves the names and race totals at the time of purchase. Select a linked horse to see the current name, record and any later Gold Cup win. Export a backup before changing game versions. Journalled saves stay on version 5 and move to replay rules 4 at the first successful order. Older builds cannot verify those exports. Legacy saves remain Legacy and start tracking new personal results where earlier evidence was lost.

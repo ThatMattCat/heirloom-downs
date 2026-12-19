@@ -211,6 +211,12 @@ The review reproduced both snapshot hashes above from fresh runs and checked the
 - **Rare outcomes.** No paced career earned a Triple Crown. Tests cover the engine payout and the benchmark's bonus split separately. The full grid gives no estimate of how that bonus changes a successful campaign.
 - **Archive access.** All 1,440 paced careers with collecting off bred at least one foal and won with a homebred. Only three won the Gold Cup, two with frequent staff and one with no staff. A future test of access without breeding needs a dedicated nonbreeding strategy.
 
-#### Recommended playable experiment
+#### Phase 1 recommendation before Phase 2
 
 **Give players free family records and an optional, previewable estate archive.** Test a 15,000-coin wing that displays a founder alongside a winning heir, with a Gold Cup champion route for racing-only estates and 5,000 per extra bay. Breeder success provides a meaningful achievement to display, yet most breeders never reach the current collecting routine. Free records preserve that achievement even when the display is out of reach. These prices and the appeal of the feature are hypotheses. Test uptake, time to first display and the impact on orchard access and generation-three wins on a separate branch. No game rules changed in Phase 1.
+
+## Phase 2 · Family records and the estate archive
+
+**Hold the paid rollout.** The [complete results](ARCHIVE_RESULTS.md) cover 21,168 verified experimental careers, two riding presets in the primary grid, and independent checks of all 28 decision metrics. The [runner guide](tools/archive/README.md) explains the controls, output and reproduction steps.
+
+Every never-buy breeder earned the family display and every never-buy nonbreeder reached the racing standard. Gold Cup victory is a separate free distinction. With the 4,000 reserve and casual riding, guarded breeders commissioned a family wing in 176/1,152 careers and two displays in 93/1,152. That missed the 30% and 10% floors. Keep all history free and review the free book independently. A future experiment could isolate the wing price. These results do not measure human demand.
