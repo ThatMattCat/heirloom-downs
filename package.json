@@ -6,7 +6,10 @@
   "scripts": {
     "verify": "node verify.mjs",
     "build": "node src/build.cjs",
-    "test": "node --test tests.mjs"
+    "test": "node --test tests.mjs",
+    "economy:quick": "node tools/economy.mjs quick",
+    "economy:check": "node tools/economy.mjs quick --check tools/fixtures/economy-quick.csv",
+    "economy:full": "node tools/economy.mjs full"
   },
   "dependencies": {
     "three": "0.180.0",

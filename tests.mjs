@@ -1,5 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { matrix } from './tools/economy/matrix.mjs';
+import { raceIncome, runCareer } from './tools/economy/career.mjs';
+import { summarize } from './tools/economy/report.mjs';
 import { RaceSim } from './src/sim.js';
 import { makeRace, ride, finishRace } from './src/race-record.js';
 import { verifyCareer } from './src/verification.js';
@@ -1340,4 +1347,148 @@ test('Versions one through four stay playable as Legacy and cannot gain verifica
     old.version = 5;
     assert.equal(verifyCareer(old).status, 'Unverified');
   }
+});
+
+test('The benchmark crosses every founding pair with each strategy, estate, and collecting option', () => {
+  const jobs = matrix();
+  assert.equal(jobs.length, 2880);
+  assert.equal(new Set(jobs.map(j =>
+    [j.mare, j.stallion, j.policy, j.seed, j.collecting].join('/'))).size, jobs.length);
+  assert.equal(new Set(jobs.map(j => j.mare + '/' + j.stallion)).size, 36);
+  assert.deepEqual([...new Set(jobs.map(j => j.seed))], [1, 6, 25, 57, 177]);
+  assert.equal(matrix({ quick: true }).length, 16);
+  assert.deepEqual(matrix({ pairs: [36, 1], seeds: [6, 1], riding: 'casual' }),
+    jobs.filter(j => [1, 36].includes(j.pair) && [1, 6].includes(j.seed))
+      .map(j => ({ ...j, riding: 'casual' })));
+  for (const invalid of [{ policies: ['typo'] }, { seeds: [] }, { pairs: [1, 1] },
+    { riding: 'auto' }, { collecting: ['no'] }]) assert.throws(() => matrix(invalid));
+});
+
+test('The six original scripts reproduce every column of the 18 default pilot snapshots', () => {
+  const file = new URL('./tools/fixtures/economy-default.csv', import.meta.url);
+  const [header, ...expected] = readFileSync(file, 'utf8').trimEnd().split(/\r?\n/);
+  const keys = header.split(','), actual = [];
+  for (const policy of ['casual', 'experienced', 'farmer', 'breeder', 'purse', 'noStaff']) {
+    const [job] = matrix({
+      quick: true, policies: [policy], riding: policy === 'casual' ? 'casual' : 'paced',
+      collecting: [policy === 'farmer' || policy === 'purse' ? 'off' : 'on'],
+    });
+    for (const row of runCareer(job)) {
+      const open = row.events.filter(e => e.type === 'open');
+      const other = row.events.filter(e => e.type === 'age' || e.type === 'graded');
+      const starts = events => events.reduce((n, e) => n + e.starts, 0);
+      const coins = events => events.reduce((n, e) => n + e.purse + e.firstBonus + e.crownBonus, 0);
+      const pilot = {
+        ...row, ...row.actions, ...row.expenses, raceSeconds: +row.raceSeconds.toFixed(2),
+        buildings: Object.values(row.buildings).filter(Boolean).length,
+        openStarts: starts(open), openCoins: coins(open), otherStarts: starts(other),
+        otherCoins: coins(other), hosted: starts(row.events.filter(e => e.type === 'hosted')),
+      };
+      actual.push(keys.map(key => pilot[key]).join(','));
+    }
+  }
+  assert.equal(expected.length, 18);
+  assert.deepEqual(actual, expected);
+});
+
+test('Base purses exclude first-event and Triple Crown awards, even when earned together', () => {
+  assert.deepEqual(raceIncome(G.courses[6], { first: true, crown: true, prize: 10250, place: 1 }),
+    { purse: 4000, firstBonus: 250, crownBonus: 6000 });
+  assert.throws(() => raceIncome(G.courses[6], { prize: 10250, place: 1 }));
+});
+
+test('Verified careers reconcile beyond capped histories and resume in canonical order', t => {
+  const out = mkdtempSync(join(tmpdir(), 'heirloom-'));
+  t.after(() => rmSync(out, { recursive: true, force: true }));
+  const invoke = (policies, ...args) => spawnSync(process.execPath, ['tools/economy.mjs', 'full',
+    '--out', out, '--pairs', '1', '--seeds', '1', '--collecting', 'off', '--policies', policies,
+    '--workers', '1', ...args], { encoding: 'utf8' });
+  const run = (policies, resumed, ...args) => {
+    const child = invoke(policies, ...args);
+    assert.equal(child.status, 0, child.stderr);
+    assert.ok(child.stderr.includes(resumed + ' resumed'), child.stderr);
+    return readFileSync(join(out, 'snapshots.jsonl'), 'utf8');
+  };
+  const first = run('graded', '0/1');
+  const cache = join(out, 'careers');
+  const graded = join(cache, readdirSync(cache)[0]);
+  const original = readFileSync(graded, 'utf8');
+  const both = run('graded,selective', '1/2');
+  const expected = join(out, 'reference.csv');
+  const csv = readFileSync(join(out, 'metrics.csv'), 'utf8');
+  writeFileSync(expected, csv);
+  assert.equal(both, run('selective,graded', '2/2', '--check', expected));
+  writeFileSync(expected, csv.replace('paced', 'casual'));
+  const changed = invoke('graded,selective', '--check', expected);
+  assert.equal(changed.status, 1);
+  assert.match(changed.stderr, /regression on CSV line 2/);
+  assert.ok(both.endsWith(first));
+  const rows = both.trimEnd().split('\n').map(line => JSON.parse(line));
+  assert.deepEqual(rows.map(r => r.week), [24, 120, 240, 24, 120, 240]);
+  for (const r of rows) {
+    assert.equal(r.finalReplay, 'Verified');
+    assert.equal(r.cash, r.opening + r.earned - r.spent);
+    assert.equal(Object.values(r.expenses).reduce((a, b) => a + b), r.spent);
+    assert.equal(Object.values(r.actions).reduce((a, b) => a + b), r.week);
+    assert.equal(r.expenses.sculptures + r.expenses.styles + r.expenses.hosting, 0);
+    assert.equal(r.events.reduce((n, e) => n + e.starts, 0), r.starts);
+    assert.equal(r.events.reduce((n, e) => n + e.purse + e.firstBonus + e.crownBonus, 0)
+      + r.milestoneCoins, r.earned);
+    assert.ok(Math.abs(r.events.reduce((n, e) => n + e.seconds, 0) - r.raceSeconds) < 1e-7);
+  }
+  const selective = rows[2], specialist = rows[5];
+  assert.ok(selective.expenses.staff > 0 && selective.buildings.gallop);
+  assert.ok(selective.expenses.staff <= G.crew[0][2] * selective.roster);
+  assert.equal(rows[0].expenses.staff, 0);
+  assert.equal(rows[0].orchardAffordable, 1);
+  assert.equal(selective.milestones['Grand estate'], Math.max(...Object.values(selective.buildings)));
+  assert.equal(selective.firstHomeWin, selective.milestones['The dynasty']);
+  assert.ok(specialist.starts > 80 && specialist.events.some(e => e.type === 'graded'));
+  assert.ok(specialist.events.every(e => e.type !== 'age'));
+  assert.equal(specialist.buildings.gallop, null);
+  // A plausible-looking edit with the original checksum must trigger a fresh run.
+  const broken = JSON.parse(original);
+  broken.rows[0].cash++;
+  writeFileSync(graded, JSON.stringify(broken));
+  assert.equal(run('graded', '0/1'), first);
+  assert.equal(readFileSync(graded, 'utf8'), original);
+});
+
+test('Reports use paired career deltas, count misses and reject partial or duplicate snapshots', () => {
+  // Synthetic arithmetic check. The median of differences differs from the
+  // difference of medians. One control has a different estate and cannot match.
+  const rows = [];
+  function example(policy, seed, mid, end) {
+    for (const week of [24, 120, 240]) rows.push({
+      policy, pair: 1, mare: 1, stallion: 2, seed, week, collecting: 'off', riding: 'paced',
+      cash: week === 240 ? end : mid, raceSeconds: week, purse: week * 2, starts: week,
+      earned: 0, spent: 0, firstBonus: 0, crownBonus: 0, milestoneCoins: 0, foals: 0,
+      generation: 1, roster: 2, active: 2, wins: 0, stars: 0, lines: 0, deepestWinner: 0,
+      orchardAffordable: seed === 1 ? 2 : null,
+      firstHomeWin: null, buildings: {}, milestones: {}, actions: {}, expenses: {}, events: [],
+      finalReplay: 'Verified',
+    });
+  }
+  example('graded', 1, 1000, 1120);
+  example('graded', 6, 2000, 3200);
+  example('graded', 25, 3000, 3000);
+  example('farmer', 1, 1000, 1120);
+  example('farmer', 6, 2000, 2120);
+  example('farmer', 57, 3000, 6000);
+  const result = summarize(rows);
+  const group = result.groups.find(g => g.policy === 'graded');
+  const [match] = result.comparisons;
+  assert.equal(result.starts, 6 * 240);
+  assert.equal(group.lateWeekly.median, 1);
+  assert.equal(group.pursePerMinute.median, 120);
+  assert.equal(group.weeks[2].cash.p10, 1496);
+  assert.equal(group.weeks[2].cash.p90, 3160);
+  assert.equal(group.weeks[2].orchardAffordable.missed, 2);
+  assert.equal(group.weeks[2].firstHomeWin.median, null);
+  assert.equal(match.n, 2);
+  assert.equal(match.unmatched, 2);
+  assert.equal(match.lateWeekly.median, 4.5);
+  assert.throws(() => summarize(rows.slice(1)), /Incomplete/);
+  assert.throws(() => summarize([...rows, rows[0]]), /Duplicate/);
+  assert.throws(() => summarize([{ ...rows[0], finalReplay: 'Unverified' }]), /Unverified/);
 });
