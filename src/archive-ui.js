@@ -70,7 +70,7 @@ export function archiveIndex(s, model) {
       entry: { sample: true, kind, week: s.week, subject: sample(horses.get(subjectId)), founder: sample(founder) },
     };
   }
-  function caption(entry, link = false) {
+  function caption(entry, link = false, frame = null) {
     const { subject, founder } = entry;
     const evidence = founder && !entry.sample && model.eligible('family', subject.id, founder.id);
     const kin = !evidence?.ok ? '' : (evidence.path.length === 2 ? 'Parent &amp; offspring' :
@@ -85,9 +85,17 @@ export function archiveIndex(s, model) {
         suffix(h.podiums, 'podium') + ' · ' + grade + ' graded';
       const current = (changed ? 'Now ' + escapeText(now.name) : 'Record #' + h.id) +
         (now && G.retired(s, now) ? ' · Retired' : '');
-      return `<div><small>${role}</small><strong>${escapeText(h.name)}</strong>
-        ${entry.sample ? '' : `<small>${result}</small>`}${f?.champion ? '<b class="gold">Gold Cup winner</b>' : ''}
-        ${now && link ? `<button class="archive-link" data-go="archive.horse.${h.id}">${current}</button>` :
+      const title = `<strong>${escapeText(h.name)}</strong>`;
+      const champion = f?.champion ? '<b class="gold">Gold Cup winner</b>' : '';
+      const record = `class="archive-link" data-go="archive.horse.${h.id}"`;
+      if (link && !frame && now) {
+        const status = changed ? current : G.retired(s, now) ? 'Retired' : '';
+        return `<div><small>${role}</small><button ${record} aria-label="View record for ${escapeText(now.name)}">
+          ${title}<small>${result}${status ? ' · ' + status : ''}</small></button>${champion}</div>`;
+      }
+      return `<div>${frame ? frame(h) : ''}<small>${role}</small>${title}
+        ${entry.sample ? '' : `<small>${result}</small>`}${champion}
+        ${now && link ? `<button ${record}>${current}</button>` :
           changed ? `<small>${current}</small>` : ''}</div>`;
     }
     return `<div class="archive-label">${founder ? label(founder, 'Founder') : ''}
@@ -108,7 +116,7 @@ export function pricing(s, entry, owned) {
 export function archiveView(s, archive, { btn, portrait, svg }) {
   const { model, selected, candidates, owned, bays, display, caption } = archive;
   const { offer, entry, slot } = display(selected);
-  const { kind, subject, founder } = entry;
+  const { kind } = entry;
   const name = (id) => escapeText(model.horses.get(id).name);
   const frame = (h) => portrait(model.horses.get(h.id) || h);
   const displayName = (c) => (c.founderId ? name(c.founderId) + ' &amp; ' : '') + name(c.subjectId);
@@ -133,8 +141,7 @@ export function archiveView(s, archive, { btn, portrait, svg }) {
         <div class="choice" role="group" aria-label="Display layout">${tabs}</div>
         <div class="archive-mount stack">
           <div class="cap gold">${entry.sample ? 'Sample only' : slot == null ? 'Earned display' : 'Owned · Bay ' + (slot + 1)}</div>
-          <div class="archive-frames">${founder ? frame(founder) : ''}${frame(subject)}</div>
-          ${caption(entry, true)}
+          ${caption(entry, true, frame)}
           ${entry.sample ? `<p>${rules[kind]}</p>` : ''}
           <strong>${pricing(s, entry, slot)}</strong>
           ${archive.receipt === slot && slot != null ? `<p role="status">Recorded in the ledger · ${slot ? 'Archive bay' : 'Archive wing'} · −${amount(G.archivePrice(slot))}</p>` : ''}

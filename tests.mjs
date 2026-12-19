@@ -1531,3 +1531,4 @@ import './tests-gallery.mjs';
 import './tests-observer.mjs';
 import './tests-report.mjs';
 import './tests-grid.mjs';
+import './tests-archive-ui.mjs';

@@ -4120,7 +4120,10 @@ kbd {
 }
 
 /* Estate archive. Long captions stay in selectable HTML, independent of the 3D scene. */
-.modalhead h2:focus-visible,
+.modalhead h2:focus-visible {
+  outline: none;
+  color: var(--gold);
+}
 .book-list:focus-visible {
   outline: 1px solid var(--gold);
   outline-offset: 3px;
@@ -4172,14 +4175,14 @@ kbd {
   border: 1px solid #e5bc7866;
   background: radial-gradient(ellipse at 50% 0%, #e3c37a23, #0a16164d);
 }
-.archive-frames,
 .archive-label,
 .preview-actions {
   display: flex;
   justify-content: center;
   gap: 10px;
 }
-.archive-frames .portrait {
+.archive-label .portrait {
+  margin: 6px 0 12px;
   height: 100px;
   width: 100px;
   border: 3px double #765027;
@@ -4216,6 +4219,22 @@ kbd {
 }
 .book:has(#archive-error) footer {
   flex-wrap: wrap;
+}
+.review-balance {
+  margin-right: auto;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 520px) {
+  .review-balance {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    flex-basis: 100%;
+  }
+  .review-balance br {
+    display: none;
+  }
 }
 #archive-error .btn {
   margin: 10px auto 0;
@@ -4267,9 +4286,18 @@ kbd {
   font: 700 13px/1.3 DM, sans-serif;
 }
 .in-archive .touritem .archive-link {
-  padding-inline: 8px;
-  margin-top: 2px;
+  flex-direction: column;
+  gap: 0;
+  width: 100%;
+  padding-inline: 4px;
   color: var(--paper);
+  text-decoration: none;
+  user-select: text;
+}
+.in-archive .touritem .archive-link strong {
+  text-decoration: underline;
+  text-decoration-color: var(--gold);
+  text-underline-offset: 2px;
 }
 @media (max-width: 1100px) {
   .eshopnav button {
@@ -4283,10 +4311,11 @@ kbd {
 @media (max-width: 740px) {
   .eshopnav {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: 1fr .8fr 1fr 1.2fr;
     position: static;
   }
   .eshopnav button {
+    padding-inline: 2px;
     overflow-wrap: anywhere;
   }
   .shop .body {
@@ -4322,15 +4351,11 @@ kbd {
   }
 }
 @media (max-width: 540px) {
-  .archive-label,
-  .archive-frames {
+  .archive-label {
     flex-direction: column;
     align-items: center;
   }
-  .archive-frames {
-    gap: 12px;
-  }
-  .archive-frames .portrait {
+  .archive-label .portrait {
     height: 74px;
     width: 74px;
   }
@@ -4384,14 +4409,14 @@ kbd {
     padding: 4px;
   }
   .in-archive .touritem .bay-copy {
-    max-height: 24dvh;
+    max-height: 29dvh;
   }
   .in-archive .archive-label strong,
   .preview .archive-label strong {
     font-size: 18px;
     margin: 0;
   }
-  .in-archive .touritem .archive-label small:first-child,
+  .in-archive .touritem .archive-label > div > small:first-child,
   .preview .archive-label small:first-child {
     display: none;
   }

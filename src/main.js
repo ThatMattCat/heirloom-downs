@@ -2078,11 +2078,12 @@ document.addEventListener('pointermove', (e) => {
 
 // Hold display selections only while the archive or its preview remains open.
 let archive;
+function newArchive() {
+  const index = archiveIndex(S, family?.model || familyRecords(S));
+  return { ...index, career: S, availablePage: 0, ownedPage: 0 };
+}
 function openArchive(kind, subject, founder, position) {
-  if (archive?.career !== S) {
-    const index = archiveIndex(S, family?.model || familyRecords(S));
-    archive = { ...index, career: S, availablePage: 0, ownedPage: 0 };
-  }
+  if (archive?.career !== S) archive = newArchive();
   if (page === 'family') archive.returnTo = rememberPanel();
   if (kind || !archive.selected) {
     archive.selected = archive.select(kind || 'family', subject, founder);
@@ -2152,11 +2153,12 @@ function reviewArchive() {
     box(`<div class="archive-mount">${archive.caption(offer.entry)}</div>
       <p>The inscription is permanent. Names and results are fixed today, even after renaming or retirement.
       This decoration has no effect on races. Older versions cannot verify this purchase.</p>
-      <strong>${pricing(S, offer.entry)}</strong>
       <div id="archive-error" role="alert"></div>`),
     {
       size: 'mid book', back: 'archive.cancel',
-      foot: btn('archive.cancel', 'Cancel', 'ArrowLeft') +
+      foot: `<div class="review-balance">Balance ${money(offer.balance)}<br>
+        <strong class="gold">Leaves ${money(offer.balance - offer.price)}</strong></div>` +
+        btn('archive.cancel', 'Cancel', 'ArrowLeft') +
         btn('archive.confirm', 'Confirm · ' + money(offer.price), 'Check', 'primary'),
     });
 }
@@ -2180,11 +2182,8 @@ function commitArchive() {
   confirmData = null;
   if (family) Object.assign(family, { career: S, model: familyRecords(S) });
   home(true);
+  archive = { ...newArchive(), returnTo, receipt: slot, ownedPage: Math.floor(slot / 20) };
   openArchive(selected.kind, selected.subjectId, selected.founderId);
-  archive.returnTo = returnTo;
-  archive.receipt = slot;
-  archive.ownedPage = Math.floor(slot / 20);
-  estate(7);
   $('.archive-mount button[data-go^="archive.visit."]').focus();
   pop('Bay ' + (slot + 1) + ' saved', 'BookOpen');
 }
@@ -2273,6 +2272,7 @@ function tour(tab, slot) {
   betweenScenes('Visiting ' + S.stable + '…', () => {
     close(tab === 7);
     mode = 'view';
+    if (S.book.archive && !archive) archive = newArchive();
     world.estate(S, archive?.model);
     if (slot != null) world.tour.visit(world.tour.stops.findIndex((stop) => stop.type === 'archive'), slot);
     game.innerHTML = `<section class="tour" aria-label="Estate tour">
@@ -2303,7 +2303,6 @@ function showStop() {
   const many = item && stop.items.length > 1;
   $('.tour').classList.toggle('in-archive', stop.type === 'archive');
   if (stop.type === 'archive') {
-    archive ??= { ...archiveIndex(S, familyRecords(S)), career: S, availablePage: 0, ownedPage: 0 };
     $('.touritem').innerHTML = `
       ${many ? ic('subject.-1', 'ChevronLeft', 'Previous bay', 'viewbtn') : ''}
       <div class="bay-copy"><small>Bay ${index + 1} / ${stop.items.length} · ${date(item.week)}</small>
