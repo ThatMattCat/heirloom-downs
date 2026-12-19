@@ -425,9 +425,11 @@ export class World {
       const foot = document.querySelector('.tour:not(.hidden) .tourfoot');
       const top = head?.getBoundingClientRect().bottom ?? 0;
       const bottom = foot?.getBoundingClientRect().top ?? h;
+      const controls = foot?.querySelector(':scope > .row')?.getBoundingClientRect();
+      const side = controls && controls.top < bottom ? w - controls.left : 0;
       const room = this.tour.interior;
       scene = room.scene;
-      u.focal.value = room.update(cam, this.angle, this.zoom, w, h, top, bottom);
+      u.focal.value = room.update(cam, this.angle, this.zoom, w, h, top, bottom, side);
       u.strength.value = 0;
     } else if (this.tour) {
       if (cam.view?.enabled) cam.clearViewOffset();

@@ -53,3 +53,16 @@ test('Archive camera keeps frames and date plate between controls when screen sh
     }
   }
 });
+
+test('Long names and eight stops leave both portraits clear of floating phone zoom controls', () => {
+  const cam = new PerspectiveCamera();
+  for (const pair of [true, false]) {
+    const { stack } = frameArchive(cam, 0, 1, 360, 800, 66, 392, pair, 60);
+    assert.equal(stack, pair);
+    cam.updateMatrixWorld();
+    const edge = new Vector3(1.33, stack ? 1.54 : 0, 0.19).project(cam);
+    assert.ok((1 + edge.x) * 180 < 300);
+    const top = new Vector3(0, stack ? 2.84 : 1.3, 0.05).project(cam);
+    assert.ok((1 - top.y) * 400 > 66);
+  }
+});
