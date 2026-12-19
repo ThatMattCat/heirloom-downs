@@ -119,6 +119,8 @@ npm run economy:full -- --riding casual --policies farmer,purse,graded --collect
 
 Use `metrics.csv` for a spreadsheet or pass a prior run's file with `--check path/to/metrics.csv` to compare the same selection. `snapshots.jsonl` preserves full precision, trophy dates and event-by-place breakdowns. `summary.json` includes distributions, milestone denominators, paired differences, finish totals, the simulator fingerprint and the SHA-256 of the ordered snapshots. The tool records observations during play because the save retains only 50 results and 80 transactions in its short histories. Generated runs stay outside Git and the browser bundle.
 
+A failed CSV comparison leaves the three previous reports in place, even when the reference is the output directory's own `metrics.csv`. Verified checkpoints can still advance. To inspect a changed run, use a separate `--out` without `--check`. The CSV rounds race time to hundredths and omits the detailed event and trophy records. Compare the snapshot hash for exact reproduction on the reference runtime.
+
 ### What the scripts do
 
 All eight [decision scripts](tools/economy/policies.mjs) start with `newSave`. Each week can include grooming, building, other purchases and one action that advances time. Milestones are awarded after every successful action, even within a week. [The runner](tools/economy/career.mjs) plays each race through `makeRace`, `ride` at 60 Hz and `finishRace`. It checks funds after actions, reconciles the accounts at each snapshot, and requires `verifyCareer` to reproduce the final save after a JSON round trip. Weeks 24, 120 and 240 come from the same career.
@@ -134,13 +136,19 @@ All eight [decision scripts](tools/economy/policies.mjs) start with `newSave`. E
 | `purse` | Same stable management as farmer, choosing the largest eligible advertised purse, including age events. |
 | `graded` | Same stable management as farmer, prioritizing scheduled Grade I–III races and the Final, then opens. Favor the larger purse when graded fixtures overlap. |
 
+**Management assumptions.** The casual script skips feed. The selective trainer feeds only the chosen starter. The other six scripts may feed several candidates before selecting a starter, even with collecting off. All three racing specialists follow the pilot farmer's routine and breed in week one to fill their third stall. None measures a career that deliberately avoids breeding. The snapshot's `active` count includes immature foals that occupy stalls.
+
 **Collecting on** permits the same optional shopping routine for every policy. Check designs every six weeks above 20,000, consider a bronze sculpture annually above 35,000, and try a hosted race in the fourth week of each season above 25,000. Hosting costs coins and takes a racing week. **Off** disables all three. Feed, facilities, hiring, inspections, purchases and breeding remain policy decisions in both modes. The historical pilot used collecting off for farmer and purse only, and casual riding only for the casual strategy.
 
 **Riding** is independent of the estate seed and policy. Both presets steer straight and tap burst at steps 310, 1110 and 2190. The default `paced` urges throughout races shorter than 1,300 m and for the last 820 m of longer races. The `casual` preset urges for 140 of every 180 steps. Race fields and gates follow the game's calendar and start count. Estate seeds vary breeding and sales, so some careers share identical early races.
 
+**Shared randomness.** The 180 combinations per policy reuse five fixed estate seeds across all 36 pairs. In a separate check, we called `newSave` and bred each untrained founding pair once with the standard service for each seed. All 36 first foals at seed 25 mutated, and none mutated at the other four seeds. Only seed 177 produced mares, for all 36 pairs. These common rolls help match policies, but the 180 cells cannot be treated as independent random draws. Check conclusions on a wider, separately chosen seed sample before tuning breeding or pricing.
+
 **Accounting** uses one-based action weeks. Orchard affordability is the first week cash reaches 4,000, regardless of policy reserve or purchase. Building dates record actual purchases. Missed dates are null, with reached, missed and total counts. Generation three success means at least one winner of generation three or later. Purse figures exclude the 250 first-event bonus, the 6,000 Triple Crown bonus and trophies. The runner checks the prize split against rules 3 and counts inspection fees with auction spending. Update that check explicitly if future payout rules change.
 
 [Reports](tools/economy/report.mjs) linearly interpolate percentiles at rank `(n − 1) × p` from zero. Date percentiles use only careers reaching the milestone. Weekly change is `(cash at 240 − cash at 120) / 120` **within each career**. Purse per minute divides base purse by the simulated minutes to the player's finish, including hosted starts. It excludes stable management, loading and replay time. Paired comparisons subtract within the same founders, seed and riding preset before taking the median. The ranges describe scripted outcomes across the grid. They do not estimate player behavior or sampling confidence.
+
+The terminal's purse/min column covers the whole career. In `summary.json`, use `latePursePerMinute` for years 6–10. A period with no racing time contributes to cash change but has no purse rate. Use each metric's own `n` for its denominator.
 
 ### Phase 1 measurements · December 19, 2026
 
@@ -194,6 +202,14 @@ All eight [decision scripts](tools/economy/policies.mjs) start with `newSave`. E
 With casual riding, all 36 pairs at estate seed 1 completed the three racing strategies with collecting off (108 verified careers, 324 snapshots, 25,323 starts). On this matched subset graded beat open in late weekly cash **5/36** times, with a median difference of **−43.5** coins/week. The same cells under paced riding gave **26/36** and **+23.2**. This reversal cautions against setting payouts around a single rider. Only the paced preset ran the full grid. The casual sensitivity check covers one estate seed. The separate 16-career casual quick run overlaps three of its careers and is excluded from these totals.
 
 The default pilot matched all 18 historical snapshots. The paced quick run and fresh check matched byte for byte across three and five workers (16 careers, 48 rows, 2,322 starts). The full run used nine workers and took about 25 minutes here, including concurrent checks. Resuming all 2,880 checkpoints reproduced the exact snapshot and summary files. The SHA-256 of paced `snapshots.jsonl` was `5c11ade849f8892921ae56f581027df7b5e5933f53d8a49e63f858ae614797c2`. For the 108-career casual sensitivity run it was `438ad9c830ed7b7fbaa1c456785e2e877994181e21fc4812634431d06a914bc8`.
+
+#### Independent review
+
+The review reproduced both snapshot hashes above from fresh runs and checked the 16 paced groups and 14 matched comparisons against the raw rows. All three tables reconciled. Resuming all 2,880 checkpoints reproduced the CSV, snapshots and summary byte for byte. The [regression check fix](https://github.com/ThatMattCat/heirloom-downs/commit/d68c9e2f8c92dba11c4685b5bdc2d1bd9f7ed421) changes when reports are published. The simulator, policies and reference rows are unchanged.
+
+- **Seed sensitivity.** With collecting off, breeder careers with a generation-three-or-later winner numbered 29, 29, 23, 32 and 33 out of 36 for seeds 1, 6, 25, 57 and 177 respectively. The pooled 146/180 hides that spread.
+- **Rare outcomes.** No paced career earned a Triple Crown. Tests cover the engine payout and the benchmark's bonus split separately. The full grid gives no estimate of how that bonus changes a successful campaign.
+- **Archive access.** All 1,440 paced careers with collecting off bred at least one foal and won with a homebred. Only three won the Gold Cup, two with frequent staff and one with no staff. A future test of access without breeding needs a dedicated nonbreeding strategy.
 
 #### Recommended playable experiment
 
