@@ -24,6 +24,12 @@ Select Copper Sky, choose Race Day, enter the Clover Sprint and press Start race
 
 On touchscreens, drag anywhere in the lower left to steer and adjust pace. Slide up to urge, down to ease, or diagonally to steer and change pace together. Release to cruise. Tap Burst with your other thumb. On desktop, the on-screen buttons also work with a mouse. The stable camera button opens inspection mode, where the wheel and plus or minus buttons zoom. The crest opens a riding guide.
 
+## Family records
+
+In the Phase 2 source build, choose **Records → Family** to find a horse by current or former name. **Bloodlines** in a profile or the breeding barn opens the same free book. Follow parents, offspring, inherited lines and the paths from winners to their founders. The book includes retired horses and foals in waiting. Browsing leaves your active runner, selected race and breeding choices alone.
+
+A winning descendant can earn a family display with either of your original founders or an ancestor whose named line reached that heir. A runner with three podiums including a graded podium earns a racing display, even without breeding. The Gold Cup winner rosette is separate. Only a recorded win in that race earns it. Legacy records mark gaps and estimated totals. All of this history is free.
+
 ## The estate
 
 Choose **Estate → View estate** to tour your grounds. The stable wears your colours and the newest sculpture takes pride of place in the fountain. Use the arrows in Paddocks or Legends to see every horse or casting. Each building you add opens a new view. Drag to rotate, zoom with the wheel or + and −, and use Aerial to see the whole estate. The eye button hides the controls for a clean picture. Tap the scene or press Escape to bring them back. Touring costs nothing and leaves the week unchanged.

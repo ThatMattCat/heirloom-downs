@@ -6,6 +6,8 @@ import { Sounds } from './sounds.js';
 import { paths } from './icons.js';
 import { T, talents, talentIds, known } from './talents.js';
 import * as G from './career.js';
+import { familyRecords } from './family.js';
+import { familyView, escapeText } from './family-ui.js';
 const { money, rank, mean, courses, clockTime, clamp, stats, coats, seasons, studs, silks } = G;
 const $ = (sel) => document.querySelector(sel),
   game = $('#game'),
@@ -42,7 +44,13 @@ const ic = (key, icon, text, cls = 'icon', size = 20) =>
 const btn = (key, text, icon = '', cls = '', disabled = false) =>
   `<button class="btn ${cls}" data-go="${key}" ${disabled ? 'disabled' : ''}>${icon ? svg(icon, 18) : ''}${text}</button>`;
 const arrow = () => svg('ChevronRight', 18);
-const portrait = (x) => `<img class="portrait" alt="" src="${world.portrait(x)}">`;
+function portrait(x) {
+  try {
+    return `<img class="portrait" alt="" src="${world.portrait(x)}">`;
+  } catch {
+    return `<span class="tint">${svg('BookOpen')}</span>`;
+  }
+}
 const tag = (v) => `<span class="tag">${v}</span>`;
 const nums = (x) => String(x).padStart(2, '0');
 const labels = ['Speed', 'Stamina', 'Power', 'Agility'],
@@ -110,16 +118,28 @@ function save(message = '', icon) {
   if (earned.length) pop(earned.join(' · ') + '   +' + earned.length * 250, 'Award', 4000);
   else if (message) pop(message, icon);
 }
+let opener, family;
 function close() {
+  family = null;
   overlay.innerHTML = '';
+  game.inert = false;
+  opener?.focus({ preventScroll: true });
+  opener = null;
   page = '';
   training = null;
 }
 function panel(key, title, sub, html, opts = {}) {
   if (!['results', 'born', 'trained'].includes(key)) toast.className = '';
+  if (!page && game.contains(document.activeElement)) opener = document.activeElement;
   page = key;
+  game.inert = ['records', 'family', 'profile', 'breed', 'estate'].includes(key);
   const { size = '', back = 'close', foot = '', solid = false } = opts;
   overlay.innerHTML = `<div class="screen ${solid ? 'solid' : ''}" data-shade="${back}"><section role="dialog" aria-modal="true" aria-label="${title}" class="card ${size}"><header class="modalhead"><div class="grow"><div class="eyebrow gold">${sub}</div><h2>${title}</h2></div>${back ? ic(back, 'X', 'Close', 'icon close') : ''}</header><div class="body">${html}</div>${foot ? `<footer>${foot}</footer>` : ''}</section></div>`;
+  if (game.inert) {
+    const title = $('.modalhead h2');
+    title.tabIndex = -1;
+    title.focus({ preventScroll: true });
+  }
 }
 function headers() {
   return `<header class="top"><button class="brand" data-go="about" aria-label="Heirloom Downs guide">${logo}Heirloom Downs</button>
@@ -352,6 +372,7 @@ async function handle(action) {
       full();
       return;
   }
+  if (k === 'family') return familyAction(...action.split('.').slice(1));
   if (S && shopAction(k, n, arg) !== false) return;
   if (careerAction(k, id, n) !== false) return;
   raceAction(k, id, n);
@@ -592,7 +613,17 @@ async function verification() {
     { back: 'settings', foot: btn('settings', 'Settings', 'ChevronLeft') + btn('export', 'Export save', 'Download') },
   );
 }
+function recordTabs(tab) {
+  return `<nav class="choice record-tabs" aria-label="Stable records">${[
+    ['trophies', 'Trophies'], ['history', 'Recent races'], ['bests', 'Personal bests'], ['family', 'Family'],
+  ].map(([k, n]) =>
+    `<button class="${k === tab ? 'on' : ''}" aria-pressed="${k === tab}" data-go="records.${k}">${n}</button>`,
+  ).join('')}</nav>`;
+}
+
 function records(tab = 'trophies') {
+  if (tab === 'family') return page === 'family' ? undefined : openFamily();
+  family = null;
   let totals = S.totals;
   let content =
     tab === 'trophies'
@@ -613,18 +644,10 @@ function records(tab = 'trophies') {
         ['Foals', totals.foals],
         ['Prizes', money(totals.prizes)],
       ]) +
-        `<div class="choice">${[
-          ['trophies', 'Trophies'],
-          ['history', 'Recent races'],
-          ['bests', 'Personal bests'],
-        ]
-          .map(
-            ([k, n]) => `<button class="${k === tab ? 'on' : ''}" data-go="records.${k}">${n}</button>`,
-          )
-          .join('')}</div>` +
+        recordTabs(tab) +
         content,
     ),
-    { size: 'wide' },
+    { size: 'wide records' },
   );
 }
 const feeds = G.feeds;
@@ -838,22 +861,91 @@ function breed() {
     },
   );
 }
-function lineage() {
-  panel(
-    'pedigree',
-    'Bloodlines',
-    'Stable register',
-    box(
-      S.horses
-        .map(
-          (x) =>
-            `<div class="line">${portrait(x)}<div class="grow"><strong>${x.name}</strong> &nbsp; ${tag('Gen ' + x.generation)}<small>${x.parents.length ? x.parents.map((id) => find(id).name).join(' × ') : 'Foundation horse'} · ${x.sex}${G.retired(S, x) ? ' · Retired' : ''}</small>${lineTags(x)}</div>${ready(x) ? btn('showhorse.' + x.id, 'View') : tag('Foal')}</div>`,
-        )
-        .join(''),
-    ),
-    { size: 'mid', back: 'breed' },
-  );
+// A read-only stack distinct from horse selection. Keep IDs, never live form or roster references.
+function rememberPanel() {
+  return { scroll: $('.body')?.scrollTop, focus: document.activeElement.dataset.go };
 }
+
+function restorePanel({ scroll, focus }) {
+  if (scroll != null) $('.body').scrollTop = scroll;
+  if (focus) overlay.querySelector(`[data-go="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
+}
+
+function openFamily(id) {
+  const caller = {
+    ...rememberPanel(), page, draft: $('#foal')?.value ?? $('#title')?.value,
+    tab: $('.record-tabs .on')?.dataset.go.split('.')[1],
+  };
+  family = { career: S, model: familyRecords(S), caller, trail: [] };
+  familyAction(id ? 'horse' : 'index', id);
+}
+
+function renderFamily(position) {
+  const { model, view, trail, caller } = family;
+  const renderer = familyView(S, model, view, { svg, portrait, statrow, btn, labels });
+  const back = trail.length ? 'Back' : { profile: 'Profile', breed: 'Breeding', records: 'Records' }[caller.page] || 'Close';
+  const index = view.key === 'index';
+  panel(
+    'family', 'Family records', escapeText(S.stable) + ' · ' + timing(),
+    box((index && caller.page === 'records' ? recordTabs('family') : '') + renderer.html()),
+    {
+      size: 'wide book', back: 'family.back',
+      foot: btn('family.back', back, 'ArrowLeft') + (index ? '' : btn('family.index', 'All records', 'BookOpen')),
+    },
+  );
+  if (position) restorePanel(position);
+  const search = $('#family-name');
+  if (!search) return;
+  const update = () => {
+    view.query = search.value;
+    view.retired = $('#family-retired').checked;
+    view.pages.index = 0;
+    $('#family-results').innerHTML = renderer.results();
+  };
+  search.oninput = update;
+  $('#family-retired').onchange = update;
+}
+
+function familyAction(key, ...args) {
+  if (family?.career !== S) return;
+  const { caller, view, trail } = family;
+  if (key === 'back') {
+    const previous = trail.pop();
+    if (previous) {
+      family.view = previous.view;
+      return renderFamily(previous);
+    }
+    family = null;
+    if (caller.page === 'profile') {
+      profile();
+      $('#title').value = caller.draft;
+    } else if (caller.page === 'breed') {
+      breed();
+      $('#foal').value = caller.draft;
+    } else if (caller.page === 'records') records(caller.tab);
+    else return close();
+    return restorePanel(caller);
+  }
+  if (key === 'filter') {
+    view.filter = args[0];
+    view.pages.index = 0;
+    return renderFamily(rememberPanel());
+  }
+  if (key === 'page') {
+    const [name, number] = args;
+    view.pages[name] = +number;
+    renderFamily();
+    const list = $(`[data-list="${name}"]`);
+    list.tabIndex = -1;
+    list.focus({ preventScroll: true });
+    list.scrollIntoView({ block: 'start' });
+    return;
+  }
+  if (view) trail.push({ ...rememberPanel(), view });
+  family.view = { key, ids: args.map(Number), pages: {}, filter: 'all', query: '', retired: false };
+  renderFamily();
+}
+
 document.addEventListener('change', (e) => {
   if (['dam', 'sire', 'plan'].includes(e.target.id)) {
     const val = $('#foal').value,
@@ -1010,7 +1102,7 @@ function careerAction(k, id, n) {
       breed();
       break;
     case 'pedigree':
-      lineage();
+      openFamily(page === 'profile' ? x.id : null);
       break;
     case 'showhorse':
       S.active = n;
@@ -1107,6 +1199,7 @@ function careerAction(k, id, n) {
     case 'imported':
       S = k === 'imported' ? confirmData : G.newSave(foundingMare.id, foundingStallion.id);
       selectedCourse = S.selected;
+      dam = sire = confirmData = null;
       save();
       world.hid = null;
       world.quality = S.options.quality;
@@ -1758,6 +1851,16 @@ function raceAction(k, id, n) {
 document.addEventListener('keydown', (e) => {
   if (busy) return;
   const k = e.code;
+  if (k === 'Tab' && game.inert) {
+    const controls = overlay.querySelectorAll('button:enabled, input:enabled, select:enabled');
+    const first = controls[0], last = controls[controls.length - 1];
+    const edge = e.shiftKey ? first : last;
+    if (last && (document.activeElement === edge || (e.shiftKey && e.target.tabIndex === -1))) {
+      e.preventDefault();
+      (e.shiftKey ? last : first).focus();
+    }
+    return;
+  }
   if (e.target.matches('input:not([type=range]),select') && k !== 'Escape') return;
   if (k === 'Escape') {
     e.preventDefault();

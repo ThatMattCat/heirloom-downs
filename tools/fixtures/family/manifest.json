@@ -1,0 +1,55 @@
+{
+  "revision": "26ea1155cb116158827eebc99d809908edfa0dc3",
+  "cases": {
+    "founders": {
+      "sha256": "976083c6e48d627eae43f36723d0c3ec9044ea0dadfaa5abfdbfc70b707b1f64",
+      "status": "Verified",
+      "week": 0,
+      "actions": 0
+    },
+    "legacy1": {
+      "sha256": "cf8f6d88aa31d9ea10ea8587dd2be1cb2f25860522aeb5b1ecf45f50f4d337bf",
+      "status": "Legacy",
+      "week": 0
+    },
+    "legacy2": {
+      "sha256": "575fbdf3c32e9b911e4a88171b5c7b6ba011893fab2a482aaacfae453602f701",
+      "status": "Legacy",
+      "week": 0
+    },
+    "legacy3": {
+      "sha256": "b53e0da2915562cbd543f6859830c5d7f62ac9d0878bb66c0ab3745936351384",
+      "status": "Legacy",
+      "week": 0
+    },
+    "legacy4": {
+      "sha256": "37877daeaeafff3629f7a103655866f96981400f4e2e1bce86806bc63c1a12e8",
+      "status": "Legacy",
+      "week": 0
+    },
+    "rules1": {
+      "sha256": "abe04b83ce82f506bfb223891dcc7a47c2c98cb4f47b26ea73afa8864e9d9b63",
+      "status": "Verified",
+      "week": 5,
+      "actions": 5
+    },
+    "rules2": {
+      "sha256": "e7e055672d0e47f8d69a72a315452fe16d465447872a2bde4427173434d1d80f",
+      "status": "Verified",
+      "week": 37,
+      "actions": 75
+    },
+    "breeder": {
+      "sha256": "ab8b31a5bfad84f2541f25cb2ac35ad337e199684510c3148b3c0fa530666740",
+      "status": "Verified",
+      "week": 240,
+      "actions": 1869
+    },
+    "graded": {
+      "sha256": "6b85b86463e0d1861cc4467402f3135f2b8a69e543d51351a3cdbe38c3143388",
+      "status": "Verified",
+      "week": 110,
+      "actions": 540
+    }
+  }
+}

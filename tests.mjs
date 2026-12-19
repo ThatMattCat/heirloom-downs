@@ -1525,3 +1525,4 @@ test('Reports use paired career deltas, count misses and reject partial or dupli
   assert.throws(() => summarize([...rows, rows[0]]), /Duplicate/);
   assert.throws(() => summarize([{ ...rows[0], finalReplay: 'Unverified' }]), /Unverified/);
 });
+import './tests-family.mjs';
