@@ -4118,3 +4118,302 @@ kbd {
     gap: 8px;
   }
 }
+
+/* Estate archive. Long captions stay in selectable HTML, independent of the 3D scene. */
+.modalhead h2:focus-visible,
+.book-list:focus-visible {
+  outline: 1px solid var(--gold);
+  outline-offset: 3px;
+  border-radius: 5px;
+}
+.shop .body {
+  scroll-padding-block: 62px 12px;
+}
+.eshopnav {
+  grid-template-columns: repeat(8, minmax(0, auto));
+}
+.eshopnav button,
+.shop .tourlink,
+.shop .shopmoney,
+.shop .close,
+.archive button,
+.archive-link,
+.tour button,
+.tour nav button {
+  min-width: 44px;
+  min-height: 44px;
+  white-space: normal;
+}
+.archive,
+.archive-mount,
+.archive-label,
+.touritem,
+.preview {
+  overflow-wrap: anywhere;
+}
+.archive,
+.archive-mount,
+.preview-text,
+.bay-copy {
+  user-select: text;
+}
+.archive .stack {
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+}
+.archive .split {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+}
+.archive-mount {
+  padding: 16px;
+  text-align: center;
+  border-radius: 12px;
+  border: 1px solid #e5bc7866;
+  background: radial-gradient(ellipse at 50% 0%, #e3c37a23, #0a16164d);
+}
+.archive-frames,
+.archive-label,
+.preview-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+.archive-frames .portrait {
+  height: 100px;
+  width: 100px;
+  border: 3px double #765027;
+  outline: 2px solid #e0bd78;
+  background: radial-gradient(#fff0cd, #b8a686);
+  border-radius: 48% 48% 2px 2px;
+}
+.archive-label > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+}
+.archive-label strong {
+  font: 700 24px/1.05 var(--serif);
+  margin: 3px 0;
+}
+.archive-label small,
+.archive-label b {
+  display: block;
+  font-size: 13px;
+}
+.archive button.tile[aria-pressed=true] {
+  border-color: var(--gold);
+}
+.archive-link {
+  color: var(--gold);
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  padding-inline: 6px;
+  border-radius: 6px;
+}
+.book:has(#archive-error) footer {
+  flex-wrap: wrap;
+}
+#archive-error .btn {
+  margin: 10px auto 0;
+}
+.preview .tourhead h1 {
+  font-size: 31px;
+}
+.preview .tourfoot {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.preview-text,
+.in-archive .touritem:not(:empty) {
+  background: #0b2523ed;
+  border: 1px solid #fff2ca66;
+  border-radius: 16px;
+  text-align: center;
+  padding: 10px;
+}
+.preview-text {
+  pointer-events: auto;
+  max-width: min(550px, 100%);
+}
+.preview-text > small {
+  display: block;
+  color: #ffedc4;
+}
+.preview-actions {
+  flex-wrap: wrap;
+}
+.preview-actions .btn:not(.primary) {
+  background: #092922eb;
+}
+.touritem .bay-copy {
+  min-width: 0;
+  width: min(450px, 50vw);
+  max-width: none;
+  max-height: 27dvh;
+  overflow-y: auto;
+  pointer-events: auto;
+}
+.in-archive .touritem div {
+  min-width: 0;
+  padding: 0;
+}
+.in-archive .touritem .archive-label b {
+  font: 700 13px/1.3 DM, sans-serif;
+}
+.in-archive .touritem .archive-link {
+  padding-inline: 8px;
+  margin-top: 2px;
+  color: var(--paper);
+}
+@media (max-width: 1100px) {
+  .eshopnav button {
+    gap: 3px;
+    padding-inline: 4px;
+  }
+  .eshopnav button svg {
+    display: none;
+  }
+}
+@media (max-width: 740px) {
+  .eshopnav {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    position: static;
+  }
+  .eshopnav button {
+    overflow-wrap: anywhere;
+  }
+  .shop .body {
+    scroll-padding-top: 12px;
+  }
+  .preview .tourhead h1 {
+    font-size: 25px;
+  }
+  .preview-actions {
+    display: grid;
+    grid-template-columns: 44px 44px 1fr;
+    gap: 5px;
+  }
+  .preview-actions .btn {
+    font-size: 14px;
+    padding: 6px;
+  }
+  .preview-actions .btn:last-child {
+    grid-column: 1 / -1;
+  }
+  .tour nav:has(> :nth-child(7)) {
+    max-width: calc(100vw - 2 * var(--edge));
+    flex-wrap: wrap;
+    justify-content: center;
+    border-radius: 18px;
+  }
+  .touritem .bay-copy {
+    width: min(390px, 57vw);
+  }
+  .in-archive .touritem:not(:empty) {
+    padding: 6px;
+    gap: 6px;
+  }
+}
+@media (max-width: 540px) {
+  .archive-label,
+  .archive-frames {
+    flex-direction: column;
+    align-items: center;
+  }
+  .archive-frames {
+    gap: 12px;
+  }
+  .archive-frames .portrait {
+    height: 74px;
+    width: 74px;
+  }
+  .archive-label strong {
+    font-size: 22px;
+  }
+  .archive-mount {
+    padding: 12px;
+  }
+  .preview-text {
+    max-height: 35dvh;
+    overflow: auto;
+  }
+  .in-archive .touritem .bay-copy {
+    max-height: 33dvh;
+  }
+  .preview .tourfoot {
+    gap: 6px;
+  }
+  .tour nav:has(> :nth-child(7)) {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+@media (max-height: 560px) {
+  .shop .body {
+    scroll-padding-top: 12px;
+  }
+  .eshopnav {
+    position: static;
+  }
+  .tour.preview,
+  .tour.in-archive {
+    padding-block: 7px;
+  }
+  .in-archive .tourhead h1 {
+    font-size: 20px;
+  }
+  .in-archive .tourfoot {
+    display: flex;
+    justify-content: center;
+    gap: 6px;
+  }
+  .in-archive .tourhint {
+    display: none;
+  }
+  .in-archive .tourcenter {
+    gap: 4px;
+  }
+  .in-archive .touritem:not(:empty) {
+    padding: 4px;
+  }
+  .in-archive .touritem .bay-copy {
+    max-height: 24dvh;
+  }
+  .in-archive .archive-label strong,
+  .preview .archive-label strong {
+    font-size: 18px;
+    margin: 0;
+  }
+  .in-archive .touritem .archive-label small:first-child,
+  .preview .archive-label small:first-child {
+    display: none;
+  }
+  .preview .tourfoot {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+  .preview-text {
+    padding: 5px;
+    max-height: 34dvh;
+    overflow: auto;
+  }
+  .preview-actions {
+    display: grid;
+    grid-template-columns: 44px 44px 1fr;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .preview-actions .btn {
+    padding: 5px 10px;
+  }
+  .preview-actions .btn:last-child {
+    grid-column: 1 / -1;
+  }
+}

@@ -7,7 +7,8 @@ import { paths } from './icons.js';
 import { T, talents, talentIds, known } from './talents.js';
 import * as G from './career.js';
 import { familyRecords } from './family.js';
-import { familyView, escapeText } from './family-ui.js';
+import { familyView, escapeText, date } from './family-ui.js';
+import { archiveIndex, archiveView, pricing, recordLinks } from './archive-ui.js';
 const { money, rank, mean, courses, clockTime, clamp, stats, coats, seasons, studs, silks } = G;
 const $ = (sel) => document.querySelector(sel),
   game = $('#game'),
@@ -119,8 +120,8 @@ function save(message = '', icon) {
   else if (message) pop(message, icon);
 }
 let opener, family;
-function close() {
-  family = null;
+function close(keepRecords = false) {
+  if (!keepRecords) family = archive = null;
   overlay.innerHTML = '';
   game.inert = false;
   opener?.focus({ preventScroll: true });
@@ -132,7 +133,7 @@ function panel(key, title, sub, html, opts = {}) {
   if (!['results', 'born', 'trained'].includes(key)) toast.className = '';
   if (!page && game.contains(document.activeElement)) opener = document.activeElement;
   page = key;
-  game.inert = ['records', 'family', 'profile', 'breed', 'estate'].includes(key);
+  game.inert = ['records', 'family', 'profile', 'breed', 'estate', 'archive-review'].includes(key);
   const { size = '', back = 'close', foot = '', solid = false } = opts;
   overlay.innerHTML = `<div class="screen ${solid ? 'solid' : ''}" data-shade="${back}"><section role="dialog" aria-modal="true" aria-label="${title}" class="card ${size}"><header class="modalhead"><div class="grow"><div class="eyebrow gold">${sub}</div><h2>${title}</h2></div>${back ? ic(back, 'X', 'Close', 'icon close') : ''}</header><div class="body">${html}</div>${foot ? `<footer>${foot}</footer>` : ''}</section></div>`;
   if (game.inert) {
@@ -185,11 +186,11 @@ function renderStable() {
     roster = $('.roster');
   roster.scrollLeft = Math.max(0, item.offsetLeft - (roster.clientWidth - item.offsetWidth) / 2);
 }
-function home() {
+function home(keepRecords = false) {
   mode = 'home';
   activeRace = null;
   audio.mode('stable');
-  close();
+  close(keepRecords);
   world.reset();
   renderStable();
 }
@@ -372,6 +373,7 @@ async function handle(action) {
       full();
       return;
   }
+  if (k === 'archive') return archiveAction(...action.split('.').slice(1));
   if (k === 'family') return familyAction(...action.split('.').slice(1));
   if (S && shopAction(k, n, arg) !== false) return;
   if (careerAction(k, id, n) !== false) return;
@@ -622,7 +624,10 @@ function recordTabs(tab) {
 }
 
 function records(tab = 'trophies') {
-  if (tab === 'family') return page === 'family' ? undefined : openFamily();
+  if (tab === 'family') {
+    if (page !== 'family') openFamily();
+    return;
+  }
   family = null;
   let totals = S.totals;
   let content =
@@ -863,27 +868,33 @@ function breed() {
 }
 // A read-only stack distinct from horse selection. Keep IDs, never live form or roster references.
 function rememberPanel() {
-  return { scroll: $('.body')?.scrollTop, focus: document.activeElement.dataset.go };
+  const target = document.activeElement;
+  const focus = target.dataset.go;
+  const occurrence = focus ? [...overlay.querySelectorAll(`[data-go="${CSS.escape(focus)}"]`)].indexOf(target) : 0;
+  return { scroll: $('.body')?.scrollTop, focus, occurrence };
 }
 
-function restorePanel({ scroll, focus }) {
+function restorePanel({ scroll, focus, occurrence }) {
   if (scroll != null) $('.body').scrollTop = scroll;
-  if (focus) overlay.querySelector(`[data-go="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
+  if (focus) {
+    const controls = overlay.querySelectorAll(`[data-go="${CSS.escape(focus)}"]`);
+    (controls[occurrence] ?? controls[0])?.focus({ preventScroll: true });
+  }
 }
 
 function openFamily(id) {
   const caller = {
-    ...rememberPanel(), page, draft: $('#foal')?.value ?? $('#title')?.value,
+    ...rememberPanel(), page: page === 'estate' ? 'archive' : page, draft: $('#foal')?.value ?? $('#title')?.value,
     tab: $('.record-tabs .on')?.dataset.go.split('.')[1],
   };
-  family = { career: S, model: familyRecords(S), caller, trail: [] };
+  family = { career: S, model: archive?.model || familyRecords(S), caller, trail: [] };
   familyAction(id ? 'horse' : 'index', id);
 }
 
 function renderFamily(position) {
   const { model, view, trail, caller } = family;
-  const renderer = familyView(S, model, view, { svg, portrait, statrow, btn, labels });
-  const back = trail.length ? 'Back' : { profile: 'Profile', breed: 'Breeding', records: 'Records' }[caller.page] || 'Close';
+  const renderer = familyView(S, model, view, { svg, portrait, statrow, btn, labels, links: recordLinks });
+  const back = trail.length ? 'Back' : { profile: 'Profile', breed: 'Breeding', records: 'Records', archive: 'Archive' }[caller.page] || 'Close';
   const index = view.key === 'index';
   panel(
     'family', 'Family records', escapeText(S.stable) + ' · ' + timing(),
@@ -923,6 +934,7 @@ function familyAction(key, ...args) {
       breed();
       $('#foal').value = caller.draft;
     } else if (caller.page === 'records') records(caller.tab);
+    else if (caller.page === 'archive') return openArchive(null, null, null, caller);
     else return close();
     return restorePanel(caller);
   }
@@ -1865,7 +1877,7 @@ document.addEventListener('keydown', (e) => {
   if (k === 'Escape') {
     e.preventDefault();
     if (e.repeat) return;
-    if (world.tour) {
+    if (world.tour && !page) {
       if ($('.tour').classList.contains('hidden')) $('.tour').classList.remove('hidden');
       else handle($('.tourhead .btn').dataset.go);
     } else if (page) {
@@ -1882,7 +1894,7 @@ document.addEventListener('keydown', (e) => {
     return;
   }
   if (page) return;
-  if (world.tour && ['ArrowLeft', 'ArrowRight'].includes(k)) {
+  if (world.tour && !world.tour.current.stop.preview && ['ArrowLeft', 'ArrowRight'].includes(k)) {
     e.preventDefault();
     if (e.repeat) return;
     const { stops, current } = world.tour;
@@ -2064,6 +2076,179 @@ document.addEventListener('pointermove', (e) => {
   });
 });
 
+// Hold display selections only while the archive or its preview remains open.
+let archive;
+function openArchive(kind, subject, founder, position) {
+  if (archive?.career !== S) {
+    const index = archiveIndex(S, family?.model || familyRecords(S));
+    archive = { ...index, career: S, availablePage: 0, ownedPage: 0 };
+  }
+  if (page === 'family') archive.returnTo = rememberPanel();
+  if (kind || !archive.selected) {
+    archive.selected = archive.select(kind || 'family', subject, founder);
+    const i = archive.candidates[archive.selected.kind].findIndex((c) =>
+      c.subjectId === archive.selected.subjectId && c.founderId === archive.selected.founderId);
+    archive.availablePage = Math.max(0, Math.floor(i / 20));
+  }
+  estate(7);
+  if (position) restorePanel(position);
+}
+
+function archiveReturn(id) {
+  if (family) {
+    const { returnTo } = archive;
+    if (family.caller.page !== 'archive') archive = null;
+    if (id && (family.view.key !== 'horse' || family.view.ids[0] !== id)) {
+      family.trail.push({ ...returnTo, view: family.view });
+      family.view = { key: 'horse', ids: [id], pages: {} };
+      renderFamily();
+    } else renderFamily(returnTo);
+  } else openFamily(id);
+}
+
+function previewArchive() {
+  const { entry, offer } = archive.display(archive.selected);
+  archive.position = rememberPanel();
+  close(true);
+  mode = 'view';
+  world.previewArchive(S, entry, archive.model);
+  game.innerHTML = `<section class="tour preview" aria-label="Archive preview">
+    <div class="tourhead">${btn('archive.back', 'Archive', 'ArrowLeft')}
+      <h1>${entry.sample ? 'Sample only' : 'Free preview'}</h1>
+      <div class="row">${ic('hidehud', 'EyeOff', 'Hide controls', 'viewbtn')}</div></div>
+    <div class="tourfoot"><div class="preview-text">
+      ${archive.caption(entry)}
+      <small>${pricing(S, entry)}${entry.sample ? ' · ' + escapeText(offer.reason) : ''}</small></div>
+      <div class="preview-actions">
+        ${ic('far', 'Minus', 'Zoom out', 'viewbtn')}${ic('near', 'Plus', 'Zoom in', 'viewbtn')}
+        ${btn('archive.review', 'Review order', '', 'primary', !offer.ok)}
+        ${btn('archive.records', 'Back to records')}
+      </div>
+    </div></section>`;
+  $('.tourhead .btn').focus({ preventScroll: true });
+}
+
+// Back should dismiss a pending order even in a standalone file. Never
+// navigate away to cancel, and never restore an old quote on Forward.
+window.addEventListener('popstate', () => {
+  if (page === 'archive-review' && !history.state?.archiveReview) handle('archive.cancel');
+});
+function leaveReview() {
+  if (history.state?.archiveReview) history.back();
+}
+
+function reviewArchive() {
+  const { offer } = archive.display(archive.selected);
+  if (!offer?.ok) return;
+  archive.review = offer;
+  archive.reviewPosition = rememberPanel();
+  try {
+    if (!history.state?.archiveReview) history.pushState({ archiveReview: true }, '');
+  } catch {
+    // Embedded readers can disable history. In-page Cancel and Escape still work.
+  }
+  const label = offer.slot ? 'Additional bay' : 'Furnished wing with first display';
+  panel('archive-review', 'Review order', label,
+    box(`<div class="archive-mount">${archive.caption(offer.entry)}</div>
+      <p>The inscription is permanent. Names and results are fixed today, even after renaming or retirement.
+      This decoration has no effect on races. Older versions cannot verify this purchase.</p>
+      <strong>${pricing(S, offer.entry)}</strong>
+      <div id="archive-error" role="alert"></div>`),
+    {
+      size: 'mid book', back: 'archive.cancel',
+      foot: btn('archive.cancel', 'Cancel', 'ArrowLeft') +
+        btn('archive.confirm', 'Confirm · ' + money(offer.price), 'Check', 'primary'),
+    });
+}
+
+function commitArchive() {
+  if (page !== 'archive-review' || !archive.review) return;
+  const result = G.persistArchive(S, archive.review);
+  if (!result.ok) {
+    $('#archive-error').innerHTML = `<p class="warning">${escapeText(result.reason)} Export your existing career before retrying.</p>
+      ${btn('export', 'Export save', 'Download')}`;
+    $('#archive-error').scrollIntoView({ block: 'nearest' });
+    return;
+  }
+  // persistArchive already validated, awarded milestones and saved exactly once.
+  const { slot } = archive.review;
+  const { selected, returnTo } = archive;
+  leaveReview();
+  S = result.career;
+  if (dam) dam = find(dam.id);
+  if (sire) sire = find(sire.id);
+  confirmData = null;
+  if (family) Object.assign(family, { career: S, model: familyRecords(S) });
+  home(true);
+  openArchive(selected.kind, selected.subjectId, selected.founderId);
+  archive.returnTo = returnTo;
+  archive.receipt = slot;
+  archive.ownedPage = Math.floor(slot / 20);
+  estate(7);
+  $('.archive-mount button[data-go^="archive.visit."]').focus();
+  pop('Bay ' + (slot + 1) + ' saved', 'BookOpen');
+}
+
+function archiveAction(key, ...args) {
+  if (key === 'pick') {
+    const [kind, id, founder] = args;
+    return openArchive(kind, +id, founder ? +founder : null);
+  }
+  if (key === 'horse' && world.tour) {
+    return betweenScenes('Opening family records…', () => {
+      home(true);
+      openArchive();
+      archiveReturn(+args[0]);
+    });
+  }
+  if (archive?.career !== S) return;
+  switch (key) {
+    case 'kind':
+      return openArchive(args[0], null, null, rememberPanel());
+    case 'page': {
+      const [list, number] = args;
+      archive[list + 'Page'] = +number;
+      estate(7);
+      const group = $(`[data-list="${list}"]`);
+      group.tabIndex = -1;
+      group.focus({ preventScroll: true });
+      group.scrollIntoView({ block: 'start' });
+      return;
+    }
+    case 'visit':
+      archive.position = rememberPanel();
+      return tour(7, +args[0]);
+    case 'preview':
+      if (page === 'estate') return previewArchive();
+      break;
+    case 'back':
+      home(true);
+      return openArchive(null, null, null, archive.position);
+    case 'records':
+    case 'horse':
+      if (world.tour) {
+        home(true);
+        openArchive(null, null, null, archive.position);
+      }
+      return archiveReturn(+args[0]);
+    case 'review':
+      if (page !== 'archive-review') return reviewArchive();
+      break;
+    case 'cancel': {
+      if (page !== 'archive-review') return;
+      leaveReview();
+      archive.review = null;
+      if (world.tour) {
+        close(true);
+        $('.preview-actions [data-go="archive.review"]').focus();
+      } else openArchive(null, null, null, archive.reviewPosition);
+      return;
+    }
+    case 'confirm':
+      return commitArchive();
+  }
+}
+
 // Estate market, racing colours, staff and honours
 const tabs = [
   ['Sales', 'Gem'],
@@ -2073,6 +2258,7 @@ const tabs = [
   ['Buildings', 'Castle'],
   ['Ledger', 'ScrollText'],
   ['Legends', 'Award'],
+  ['Archive', 'BookOpen'],
 ];
 let breedingPlan = 0,
   showTier = 0,
@@ -2082,16 +2268,18 @@ const seasonLeft = () => 6 - (S.week % 6);
 const balance = () => `<span class="bal">${coin(S.funds)}</span>`;
 const medal = (n, size = 23) =>
   `<span class="prizecup" style="color:${['#e2a472', '#d4e5ec', '#ffd680'][n]}">${svg('Trophy', size, 1.6)}</span>`;
-function tour(tab) {
+function tour(tab, slot) {
+  if (tab === 7 && slot == null) archive.position = rememberPanel();
   betweenScenes('Visiting ' + S.stable + '…', () => {
-    close();
+    close(tab === 7);
     mode = 'view';
-    world.estate(S);
+    world.estate(S, archive?.model);
+    if (slot != null) world.tour.visit(world.tour.stops.findIndex((stop) => stop.type === 'archive'), slot);
     game.innerHTML = `<section class="tour" aria-label="Estate tour">
       <div class="tourhead">
         ${btn('endtour.' + tab, 'Estate', 'ArrowLeft')}
         <div class="tourtitle"><small>${seasons[Math.floor(S.week / 6) % 4]} · Year ${G.year(S.week)}</small>
-          <h1>${S.stable} Estate</h1></div>
+          <h1>${escapeText(S.stable)} Estate</h1></div>
         <div class="row">${ic('hidehud', 'EyeOff', 'Hide controls', 'viewbtn')}${ic('full', 'Maximize', 'Full screen', 'viewbtn')}</div>
       </div>
       <div class="tourfoot">
@@ -2104,6 +2292,7 @@ function tour(tab) {
       </div>
     </section>`;
     showStop();
+    $('.tourhead .btn').focus({ preventScroll: true });
   });
 }
 function showStop() {
@@ -2112,10 +2301,20 @@ function showStop() {
     button.setAttribute('aria-pressed', String(stop === world.tour.stops[i]));
   });
   const many = item && stop.items.length > 1;
+  $('.tour').classList.toggle('in-archive', stop.type === 'archive');
+  if (stop.type === 'archive') {
+    archive ??= { ...archiveIndex(S, familyRecords(S)), career: S, availablePage: 0, ownedPage: 0 };
+    $('.touritem').innerHTML = `
+      ${many ? ic('subject.-1', 'ChevronLeft', 'Previous bay', 'viewbtn') : ''}
+      <div class="bay-copy"><small>Bay ${index + 1} / ${stop.items.length} · ${date(item.week)}</small>
+      ${archive.caption(item, true)}</div>
+      ${many ? ic('subject.1', 'ChevronRight', 'Next bay', 'viewbtn') : ''}`;
+    return;
+  }
   const detail = item && (metal || (ready(item) ? coats[item.color][0] + ' · ' + age(item) : 'Foal'));
   $('.touritem').innerHTML = !item ? '' : `
     ${many ? ic('subject.-1', 'ChevronLeft', 'Previous ' + (metal ? 'sculpture' : 'horse'), 'viewbtn') : ''}
-    <div><b>${item.name}</b><small>${detail} &nbsp; · &nbsp; ${index + 1} / ${stop.items.length}</small></div>
+    <div><b>${escapeText(item.name)}</b><small>${detail} &nbsp; · &nbsp; ${index + 1} / ${stop.items.length}</small></div>
     ${many ? ic('subject.1', 'ChevronRight', 'Next ' + (metal ? 'sculpture' : 'horse'), 'viewbtn') : ''}`;
 }
 function visitStop(id, step = 0) {
@@ -2128,9 +2327,11 @@ function visitStop(id, step = 0) {
   if (step) $('.touritem [data-go="subject.' + step + '"]')?.focus({ preventScroll: true });
 }
 function estate(tab = 0) {
-  const nav = `<div class="eshopnav">${tabs.map(([label, icon], i) => `<button data-go="shop.${i}" class="${tab === i ? 'sel' : ''}">${svg(icon, 16)}${label}</button>`).join('')}</div>`;
-  const content = [sales, staff, styles, showRoom, buildings, ledger, legends][tab]();
-  panel('estate', S.stable + ' Estate', timing(), nav + content, { size: 'large shop' });
+  const nav = `<div class="eshopnav">${tabs.map(([label, icon], i) => `<button data-go="shop.${i}" aria-pressed="${tab === i}" class="${tab === i ? 'sel' : ''}">${svg(icon, 16)}${label}</button>`).join('')}</div>`;
+  if (tab !== 7) family = archive = null;
+  const content = tab === 7 ? archiveView(S, archive, { btn, portrait, svg }) :
+    [sales, staff, styles, showRoom, buildings, ledger, legends][tab]();
+  panel('estate', escapeText(S.stable) + ' Estate', timing(), nav + content, { size: 'large shop', back: tab === 7 && family ? 'archive.records' : 'close' });
   const head = $('.modalhead .grow');
   head.insertAdjacentHTML(
     'afterend',
@@ -2328,8 +2529,9 @@ function shopAction(k, n, arg) {
       break;
     case 'endtour':
       betweenScenes('Returning to the stables…', () => {
-        home();
-        estate(n);
+        home(n === 7);
+        if (n === 7) openArchive(null, null, null, archive.position);
+        else estate(n);
       });
       break;
     case 'visit':
@@ -2342,6 +2544,7 @@ function shopAction(k, n, arg) {
       $('.tour').classList.add('hidden');
       break;
     case 'shop':
+      if (n === 7) return openArchive();
       if (n === 6) {
         modelId = h().id;
         alloy = 0;

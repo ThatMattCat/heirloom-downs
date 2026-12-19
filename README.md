@@ -30,6 +30,12 @@ In the Phase 2 source build, choose **Records → Family** to find a horse by cu
 
 A winning descendant can earn a family display with either of your original founders or an ancestor whose named line reached that heir. A runner with three podiums including a graded podium earns a racing display, even without breeding. The Gold Cup winner rosette is separate. Only a recorded win in that race earns it. Legacy records mark gaps and estimated totals. All of this history is free.
 
+### Displaying a record on your estate
+
+Use a horse’s record or **Estate → Archive** to preview a display. A free sample is available before you qualify. Review the names, price and remaining balance before confirming. The furnished wing costs **15,000 coins including the first display**. Each additional bay costs **5,000**. Both prices are experimental. Displays are permanent decorations with no income, training effect or weekly cost. Each eligible founder and heir combination and each qualifying runner can be commissioned once.
+
+The Archive joins the estate tour after your first purchase. The dated inscription preserves the names and race totals at the time of purchase. Select a linked horse to see the current name, record and any later Gold Cup win. Export a backup before changing game versions. Journalled saves stay on version 5 and move to replay rules 4 at the first successful order. Older builds cannot verify those exports. Legacy saves remain Legacy and start tracking new personal results where earlier evidence was lost.
+
 ## The estate
 
 Choose **Estate → View estate** to tour your grounds. The stable wears your colours and the newest sculpture takes pride of place in the fountain. Use the arrows in Paddocks or Legends to see every horse or casting. Each building you add opens a new view. Drag to rotate, zoom with the wheel or + and −, and use Aerial to see the whole estate. The eye button hides the controls for a clean picture. Tap the scene or press Escape to bring them back. Touring costs nothing and leaves the week unchanged.
@@ -151,6 +157,8 @@ Installation fetches the pinned build dependencies. After that, rebuilding works
 | --- | --- |
 | src/main.js | Screens, player input, training, race flow, HUD and replay |
 | src/career.js | Horses, breeding, calendar, competition, sales, accounts and saves |
+| src/family.js, src/family-ui.js | Read-only ancestry, lifetime results and the family book |
+| src/archive.js, src/archive-ui.js, src/archive-room.js | Quotes, archive validation, display choices and the 3D gallery |
 | src/sim.js | Fixed-step race physics, passing and AI |
 | src/race-record.js | Live race input recording and independent race replay |
 | src/verification.js, verify.mjs | Career reconstruction and command-line verification |

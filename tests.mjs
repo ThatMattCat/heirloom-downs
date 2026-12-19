@@ -1527,3 +1527,4 @@ test('Reports use paired career deltas, count misses and reject partial or dupli
 });
 import './tests-family.mjs';
 import './tests-archive.mjs';
+import './tests-gallery.mjs';

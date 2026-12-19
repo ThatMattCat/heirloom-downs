@@ -3,6 +3,8 @@ import { makeHorse } from './horse.js';
 import { createLand } from './land.js';
 import { buildPaddock } from './paddock.js';
 import { buildEstate } from './estate.js';
+import { archiveRoom } from './archive-room.js';
+import { familyRecords } from './family.js';
 import { pose, createTrack } from './track.js';
 import { appearance, clamp, silks, designs, metals } from './career.js';
 
@@ -231,6 +233,7 @@ export class World {
   }
   clear() {
     if (this.scene) {
+      this.tour?.dispose?.();
       dispose(this.scene);
       this.scene.clear();
       this.scene = null;
@@ -250,7 +253,10 @@ export class World {
   }
   portrait(h) {
     const k = h.color + '-' + h.blaze;
-    if (this.portraits.has(k)) return this.portraits.get(k);
+    if (!this.portraits.has(k)) this.portraits.set(k, this.portraitCanvas(h, 176).toDataURL());
+    return this.portraits.get(k);
+  }
+  portraitCanvas(h, size) {
     const scene = new T.Scene(),
       cam = new T.PerspectiveCamera(22, 1, 0.025, 30),
       a = makeHorse(appearance(h));
@@ -262,27 +268,29 @@ export class World {
     a.update(0.1, 0, 0, 0);
     cam.position.set(-2.3, 1.76, -2.45);
     cam.lookAt(0, 1.73, -1.02);
-    const r = this.renderer,
-      rt = new T.WebGLRenderTarget(176, 176, { samples: 4 });
+    const r = this.renderer, rt = new T.WebGLRenderTarget(size, size, { samples: 4 });
+    const stride = size * 4, data = new Uint8Array(size * stride);
     rt.texture.colorSpace = T.SRGBColorSpace;
-    r.setRenderTarget(rt);
-    r.setClearColor(0x000000, 0);
-    r.render(scene, cam);
-    const data = new Uint8Array(176 * 176 * 4);
-    r.readRenderTargetPixels(rt, 0, 0, 176, 176, data);
-    r.setRenderTarget(null);
-    r.setClearColor(0, 1);
+    try {
+      r.setRenderTarget(rt);
+      r.setClearColor(0x000000, 0);
+      r.render(scene, cam);
+      r.readRenderTargetPixels(rt, 0, 0, size, size, data);
+    } finally {
+      r.setRenderTarget(null);
+      r.setClearColor(0, 1);
+      rt.dispose();
+      dispose(scene);
+    }
     const el = document.createElement('canvas');
-    el.width = el.height = 176;
-    const ctx = el.getContext('2d'),
-      im = ctx.createImageData(176, 176);
-    for (let y = 0; y < 176; y++) im.data.set(data.subarray((175 - y) * 704, (176 - y) * 704), y * 704);
+    el.width = el.height = size;
+    const ctx = el.getContext('2d'), im = ctx.createImageData(size, size);
+    for (let y = 0; y < size; y++) {
+      const offset = (size - 1 - y) * stride;
+      im.data.set(data.subarray(offset, offset + stride), y * stride);
+    }
     ctx.putImageData(im, 0, 0);
-    rt.dispose();
-    dispose(scene);
-    const url = el.toDataURL();
-    this.portraits.set(k, url);
-    return url;
+    return el;
   }
   exhibit(h, style, silk, tier, record) {
     this.stable(h, style, silk);
@@ -330,7 +338,26 @@ export class World {
     this.face = -0.37;
     this.zoomTo = 1;
   }
-  estate(s) {
+  gallery(s, records) {
+    const { facts } = records ?? familyRecords(s);
+    return archiveRoom(s, (h) => this.portraitCanvas(h, 512), facts, dispose);
+  }
+  previewArchive(s, entry, records) {
+    this.clear();
+    this.mode = 'estate';
+    this.face = this.angle = 0;
+    this.zoom = this.zoomTo = 1;
+    const interior = this.gallery(s, records);
+    this.scene = interior.scene;
+    interior.show(entry);
+    const stop = { type: 'archive', preview: true, name: 'Archive', icon: 'BookOpen', items: [entry] };
+    this.tour = {
+      stops: [stop], current: { stop, index: 0, item: entry }, interior,
+      turn: (a) => clamp(a, -0.29, 0.29),
+      visit() {},
+    };
+  }
+  estate(s, records) {
     this.clear();
     this.mode = 'estate';
     this.cam.clearViewOffset();
@@ -341,7 +368,9 @@ export class World {
     this.land = createLand(this.scene, {
       mode: 'estate', light: designs[s.book.style].sky, season: Math.floor(s.week / 6) % 4,
     });
-    this.tour = buildEstate(this.scene, s, this.land.maps, { contact, monument, dispose });
+    this.tour = buildEstate(this.scene, s, this.land.maps, {
+      contact, monument, dispose, createArchive: () => this.gallery(s, records),
+    });
   }
   race(c, runners) {
     this.clear();
@@ -391,7 +420,17 @@ export class World {
       this.angle += (this.face - this.angle) * (1 - exp(-dt * 9));
       this.zoom += (this.zoomTo - this.zoom) * (1 - exp(-dt * 8));
     }
-    if (this.tour) {
+    if (this.tour?.interior) {
+      const head = document.querySelector('.tour:not(.hidden) .tourhead');
+      const foot = document.querySelector('.tour:not(.hidden) .tourfoot');
+      const top = head?.getBoundingClientRect().bottom ?? 0;
+      const bottom = foot?.getBoundingClientRect().top ?? h;
+      const room = this.tour.interior;
+      scene = room.scene;
+      u.focal.value = room.update(cam, this.angle, this.zoom, w, h, top, bottom);
+      u.strength.value = 0;
+    } else if (this.tour) {
+      if (cam.view?.enabled) cam.clearViewOffset();
       u.focal.value = this.tour.update(t, dt, cam, this.angle, this.zoom);
       u.strength.value = 0.6 + 0.65 * clamp((14 - u.focal.value) / 6, 0, 1);
     } else if (this.mode === 'stable') {
@@ -524,7 +563,7 @@ export class World {
       u.rush.value = this.rushEase * 0.9;
       u.late.value = this.course.light === 'sunset' ? 1 : 0;
     }
-    this.land.update(t, cam, this.focus);
+    if (!this.tour?.interior) this.land.update(t, cam, this.focus);
     if (this.quality === 'Low') {
       r.setRenderTarget(null);
       r.render(scene, cam);

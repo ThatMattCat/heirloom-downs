@@ -9,7 +9,7 @@ const origin = {
   rescue: 'Rescue', unknown: 'Origin unknown',
 };
 const section = (text) => `<h4 class="cap gold">${text}</h4>`;
-const suffix = (count, noun) => count + ' ' + noun + (count === 1 ? '' : 's');
+export const suffix = (count, noun) => escapeText(count) + ' ' + noun + (count === 1 ? '' : 's');
 
 export function pages(items, number, render, action, label) {
   const last = Math.ceil(items.length / 20) - 1;
@@ -24,7 +24,7 @@ export function pages(items, number, render, action, label) {
 }
 
 // One cursor per visible list. The journal index is shared across detail pages and search.
-export function familyView(s, records, view, { svg, portrait, statrow, btn, labels }) {
+export function familyView(s, records, view, { svg, portrait, statrow, btn, labels, links }) {
   const { horses, facts, lines } = records;
   const list = (key, title, items, render, empty = '') => `<section class="book-list" data-list="${key}">
     ${section(title)}${items.length
@@ -41,7 +41,7 @@ export function familyView(s, records, view, { svg, portrait, statrow, btn, labe
     const f = facts.get(id);
     return `<button class="tile" data-go="family.horse.${id}">${portrait(h)}
       <span class="grow">${role ? `<small class="gold">${role}</small>` : ''}
-        ${name(id)} <small>#${id} · Gen ${h.generation} · ${origin[f.source]} · ${state(h)} · ${suffix(h.wins, 'win')}</small>
+        ${name(id)} <small>#${id} · Gen ${escapeText(h.generation)} · ${origin[f.source]} · ${state(h)} · ${suffix(h.wins, 'win')}</small>
         ${champion(id)}</span>${svg('ChevronRight', 17)}</button>`;
   };
   const lineLink = (line) => `<button class="tile" data-go="family.line.${line.index}">
@@ -59,7 +59,7 @@ export function familyView(s, records, view, { svg, portrait, statrow, btn, labe
       const h = horses.get(id);
       const f = facts.get(id);
       return (!retired || G.retired(s, h)) && (!search ||
-        [h.name, f.registered, ...f.aliases].some((n) => n?.toLowerCase().includes(search)));
+        [h.name, f.registered, ...f.aliases].some((n) => String(n ?? '').toLowerCase().includes(search)));
     };
     if (filter === 'lines') {
       const found = lines.filter((l) => matches(l.id) ||
@@ -94,7 +94,8 @@ export function familyView(s, records, view, { svg, portrait, statrow, btn, labe
   function horse(id) {
     const h = horses.get(id), f = facts.get(id);
     const race = records.eligible('racing', id);
-    const pairs = records.choices(id).filter((c) => c.kind === 'family');
+    const choices = records.choices(id);
+    const pairs = choices.filter((c) => c.kind === 'family');
     const linesHere = lines.filter((l) => l.id === id || f.inherited.includes(l.index));
     const grade = f.graded == null ? 'Unknown' : f.gradeUnknown ? '1+' : f.graded;
     const first = f.firstWin;
@@ -103,8 +104,8 @@ export function familyView(s, records, view, { svg, portrait, statrow, btn, labe
     const arrival = f.arrived == null ? '' : ' · Joined ' + date(f.arrived);
     return `<div class="stack">
       <div class="book-hero">${portrait(h)}<div>
-        <div class="cap gold">#${id} · Gen ${h.generation} · ${state(h)}</div>
-        <h3>${name(id)}</h3><p>${origin[f.source]}${arrival} · ${h.sex}</p>
+        <div class="cap gold">#${id} · Gen ${escapeText(h.generation)} · ${state(h)}</div>
+        <h3>${name(id)}</h3><p>${origin[f.source]}${arrival} · ${escapeText(h.sex)}</p>
         ${f.registered ? `<p>Registered as ${escapeText(f.registered)}</p>` : ''}
         ${h.available > s.week ? `<p>Ready ${date(h.available)}</p>` : ''}${champion(id)}
       </div></div>
@@ -120,7 +121,7 @@ export function familyView(s, records, view, { svg, portrait, statrow, btn, labe
         <div class="stack">
           ${section('Lifetime record')}
           ${statrow([['Starts', h.starts], ['Wins', h.wins], ['Podiums', h.podiums], ['Graded', grade]])}
-          <p>${G.money(h.prizes)} in prizes · ${h.wins ? 'First win · ' + date(first?.week) + title : 'No wins yet'}</p>
+          <p>${escapeText(G.money(h.prizes ?? 0))} in prizes · ${h.wins ? 'First win · ' + date(first?.week) + title : 'No wins yet'}</p>
           <div class="pad"><strong class="gold">${race.ok ? 'Racing display earned' : 'Racing display'}</strong>
             <p>${race.ok ? 'Three podiums including a graded podium achieved.' :
               'Earn three podiums with this horse, including one graded podium.'}</p>
@@ -128,6 +129,7 @@ export function familyView(s, records, view, { svg, portrait, statrow, btn, labe
               (f.graded ? 'At least one graded podium recorded since upgrade.' : 'Earn a new graded podium to confirm.') + '</p>' : ''}
             <p>${entry ? 'Cup entry available this week' : 'Gold Cup · Week 24'}</p>
           </div>
+          ${links ? links(s, records, choices, id, list, btn) : ''}
           ${list('cup', s.journal ? 'Gold Cup results' : 'First recorded Cup win', f.cups,
             (x) => `<div>${date(x.week)} · ${G.rank(x.place)}</div>`,
             s.journal ? 'No Cup starts.' : 'No victory recorded since upgrade.')}

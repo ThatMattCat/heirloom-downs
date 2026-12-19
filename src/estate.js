@@ -42,8 +42,12 @@ export function estateTour(s) {
       facility: i, turn: [0.11, 0.34, 0.31][i],
     });
   }
+  const archive = s.book.archive?.length
+    ? { type: 'archive', name: 'Archive', icon: 'BookOpen', turn: 0.29, items: s.book.archive.slice() }
+    : null;
+  if (archive) stops.push(archive);
   stops.push({ name: 'Aerial', icon: 'Mountain', camera: [0, 0, -2, 11, 33, 36, 47], turn: Infinity });
-  return { stops, paddocks, court };
+  return { stops, paddocks, court, archive };
 }
 
 // Only build the current group in each collection, even in a multi-generation career.
@@ -66,9 +70,9 @@ function collection(scene, stop, create, dispose) {
   };
 }
 
-export function buildEstate(scene, s, maps, { contact, monument, dispose }) {
+export function buildEstate(scene, s, maps, { contact, monument, dispose, createArchive }) {
   const design = s.book.style, scheme = designs[design];
-  const { stops, paddocks, court } = estateTour(s);
+  const { stops, paddocks, court, archive } = estateTour(s);
   buildPaddock(scene, design ? scheme.colors : null, true);
   buildFacilities(scene, s, maps);
   const breeze = plantGardens(scene, s, maps);
@@ -110,12 +114,17 @@ export function buildEstate(scene, s, maps, { contact, monument, dispose }) {
     startAim = new T.Vector3(), aim = new T.Vector3();
   let shot, time, startFov = 38, arc = 0, stop, index;
   const runner = paddocks.items.find((h) => h.available <= s.week && !retired(s, h));
-  let exercise, elapsed;
+  let exercise, elapsed, room;
   function visit(id, item = 0) {
+    const indoors = stop === archive;
     stop = stops[id];
+    if (indoors && stop !== archive) room.show(null);
     index = item;
     shot = stop.camera;
-    if (stop === paddocks) {
+    if (stop === archive) {
+      room ??= createArchive();
+      room.show(archive.items[item]);
+    } else if (stop === paddocks) {
       horses = herd(item);
       const [x, z] = pasture[item % pasture.length];
       const scale = horses[item % pasture.length].root.scale.x;
@@ -131,13 +140,20 @@ export function buildEstate(scene, s, maps, { contact, monument, dispose }) {
       scene.add(exercise.root);
     }
     elapsed = 0;
-    time = still ? 1 : 0;
+    // Cut from the interior instead of flying the camera through the estate.
+    time = still || indoors ? 1 : 0;
   }
   visit(0);
   time = 1;
   return {
     stops,
     visit,
+    get interior() {
+      return stop === archive ? room : null;
+    },
+    dispose() {
+      if (room) dispose(room.scene);
+    },
     get current() {
       const item = stop.items?.[index];
       return {
