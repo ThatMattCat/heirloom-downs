@@ -1528,3 +1528,6 @@ test('Reports use paired career deltas, count misses and reject partial or dupli
 import './tests-family.mjs';
 import './tests-archive.mjs';
 import './tests-gallery.mjs';
+import './tests-observer.mjs';
+import './tests-report.mjs';
+import './tests-grid.mjs';
