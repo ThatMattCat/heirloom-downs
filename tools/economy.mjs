@@ -43,7 +43,8 @@ const sha256 = text => createHash('sha256').update(text).digest('hex');
 function fingerprint() {
   const sources = [
     '../src/career.js', '../src/race-record.js', '../src/sim.js', '../src/talents.js',
-    '../src/verification.js', 'economy/matrix.mjs', 'economy/policies.mjs',
+    '../src/verification.js', '../src/family.js', '../src/archive.js',
+    'economy/matrix.mjs', 'economy/policies.mjs',
     'economy/career.mjs', 'economy/worker.mjs'
   ];
   return sha256(JSON.stringify([process.version, process.platform, process.arch,

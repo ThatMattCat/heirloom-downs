@@ -1,5 +1,9 @@
 import { T, talents, ordinary, hasTalent, talentIds, known } from './talents.js';
-export { talents };
+import { validateFamily } from './family.js';
+import { ARCHIVE_RULES, archiveQuote, validateArchive } from './archive.js';
+export { talents, ARCHIVE_RULES, archiveQuote };
+export { archivePrice } from './archive.js';
+export const maxSaveBytes = 16 * 1024 * 1024;
 
 export const stats = ['speed', 'stamina', 'power', 'handling'];
 export const coats = [
@@ -395,7 +399,7 @@ export function validated(x) {
     !Array.isArray(x.upgrades) ||
     !Array.isArray(x.achieved) ||
     !Number.isFinite(x.funds) ||
-    !Number.isInteger(x.week)
+    !Number.isSafeInteger(x.week) || x.week < 0
   )
     throw Error('Invalid data');
   if (x.version < 5) x.lines ??= [];
@@ -509,6 +513,9 @@ export function validated(x) {
     x.log.some((l) => !courses[l.race] && !(l.title && shows[l.race - 13]))
   )
     throw Error('Incomplete career');
+  const family = validateFamily(x);
+  validateArchive(x, family);
+  if (!x.journal) for (const h of x.horses) flagLegacyGrade(x, h);
   // Keep the old rates and birth bonuses only for actions before each upgrade.
   if (x.journal?.rules === 1 || x.journal?.rules === 2) {
     const journal = { ...x.journal, rules: RULES };
@@ -565,6 +572,7 @@ export function foundLine(s, h, stat, name) {
     return false;
   h.lines.push(s.lines.length);
   s.lines.push({ id: h.id, stat, name });
+  if (!s.journal) legacyRecord(s, h).lineWeek = s.week;
   record(s, 'line', h.id, stat, name);
   return true;
 }
@@ -1098,9 +1106,32 @@ export function lineup(s, h, c) {
     return { ...rival, player: false, silk: others.shift(), number: i + 1 };
   });
 }
+// Old careers have no authoritative action stream. Record personal facts
+// only at the time of the event and never overwrite a known first date.
+function legacyRecord(s, h) {
+  const records = (s.book.legacyRecords ??= []);
+  let row = records.find((item) => item.id === h.id);
+  if (!row) {
+    row = { id: h.id };
+    records.push(row);
+  }
+  return row;
+}
+
+function flagLegacyGrade(s, h) {
+  if (h.graded == null || h.graded > h.podiums) legacyRecord(s, h).gradeUnknown = true;
+}
+
 export function settle(s, h, c, place, time, activated = [], inputs = null) {
   if (cannotRace(s, h, c) || !Number.isInteger(place) || place < 1 || place > 8 || !(time > 0))
     throw Error('Invalid finish');
+  const graded = place <= 3 && (c.grade.startsWith('Grade') || c.i === 8);
+  if (!s.journal) {
+    flagLegacyGrade(s, h);
+    if (place === 1 && !h.wins) legacyRecord(s, h).firstWinWeek ??= s.week;
+    if (place === 1 && c.i === 8) legacyRecord(s, h).firstCupWinWeek ??= s.week;
+    if (graded) legacyRecord(s, h).gradedWeek ??= s.week;
+  }
   let prize = Math.round(c.purse * [1, 0.65, 0.45, 0.33, 0.26, 0.22, 0.18, 0.15][place - 1]),
     first = !c.hosted && s.best[c.i] !== 1 && place === 1;
   if (first) prize += 250;
@@ -1127,7 +1158,7 @@ export function settle(s, h, c, place, time, activated = [], inputs = null) {
   }
   if (place <= 3) {
     h.podiums++;
-    if (c.grade.startsWith('Grade') || c.i === 8) h.graded++;
+    if (graded) h.graded = (h.graded ?? 0) + 1;
   }
   const podiumBond = hasTalent(h, T.champion) ? 9 : 5;
   h.bond = clamp(h.bond + (place <= 3 ? podiumBond : 3));
@@ -1552,4 +1583,44 @@ export function cast(s, h, metal) {
   s.book.art.push({ horse: h.id, metal, name: h.name, wins: h.wins, starts: h.starts, week: s.week });
   record(s, 'cast', h.id, metal);
   return true;
+}
+
+// A display is a one-time debit with no weekly action or random draw.
+// A journal remains on its original rules until the first successful order.
+export function archive(s, slot, kind, subjectId, founderId) {
+  if (arguments.length !== 5) return false;
+  const quote = archiveQuote(s, slot, kind, subjectId, founderId);
+  if (!quote.ok || !post(s, -quote.price, slot ? 'Archive bay' : 'Archive wing')) return false;
+  (s.book.archive ??= []).push(quote.entry);
+  if (!slot && s.journal) s.journal.rules = ARCHIVE_RULES;
+  record(s, 'archive', slot, kind, subjectId, founderId);
+  return true;
+}
+
+// Do not call the ordinary browser save path for a permanent purchase.
+// The UI replaces the live career only after a successful single storage write.
+const superseded = new WeakSet();
+export function persistArchive(s, quote) {
+  const failed = (reason) => ({ ok: false, reason });
+  const stale = failed('This review has changed. Review the display again.');
+  if (!quote?.ok || quote.career !== s || superseded.has(s)) return stale;
+  try {
+    const { entry, slot } = quote;
+    const order = [slot, entry.kind, entry.subject.id, entry.founder?.id ?? null];
+    const current = archiveQuote(s, ...order);
+    if (!current.ok || current.price !== quote.price || current.balance !== quote.balance ||
+        JSON.stringify(current.entry) !== JSON.stringify(entry)) return stale;
+    const staged = JSON.parse(JSON.stringify(s));
+    if (!archive(staged, ...order)) return stale;
+    const earned = awardMilestones(staged);
+    const json = JSON.stringify(staged);
+    if (new TextEncoder().encode(json).length > maxSaveBytes)
+      return failed('The new save would exceed 16 MiB. No coins were spent.');
+    const career = validated(JSON.parse(json));
+    if (!store(career)) return failed('Local storage unavailable. No coins were spent.');
+    superseded.add(s);
+    return { ok: true, career, earned };
+  } catch {
+    return failed('Could not validate the new save. No coins were spent.');
+  }
 }

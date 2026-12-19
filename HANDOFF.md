@@ -4,12 +4,12 @@ Start here for the economy work in [ThatMattCat/heirloom-downs](https://github.c
 
 ## Current checkpoint
 
-**Phase 2 approved by Matt · December 19, 2026 · free records checkpoint**
+**Phase 2 approved by Matt · December 19, 2026 · transaction and replay checkpoint**
 
 - [Working branch](https://github.com/ThatMattCat/heirloom-downs/tree/codex/family-records-archive) started at planning commit `670444177be60711722188fb83f3b793f4789934`. [PR #1](https://github.com/ThatMattCat/heirloom-downs/pull/1) merged at 18:10:41 UTC. Main `26ea1155cb116158827eebc99d809908edfa0dc3` and the reviewed Phase 1 head share tree `9559023a4427eb95586a43595c5cb40d105b8da5`. Three successful Pages jobs. Claude queued with no runs on all three heads. No additional PRs, comments, reviews or threads.
 - Nine [reference careers](tools/fixtures/family/manifest.json) frozen and checked on that unchanged engine before implementation. SHA-256 covers the entire JSON file including its final newline. Legacy 1–4 are synthetic shells with original stock. The historical rules 1 and 2 examples use the same inputs and pre-upgrade values as the existing tests. The two long careers use the original strategies followed by two renames of a retired founder in one week.
-- This commit isolates free history, identity, ancestry, racing distinctions, search and read-only navigation. No order, save format or engine change. Tested on Linux x64, Node 24.24.0 with 69/69 automated tests including 18 pilot snapshots, all nine frozen files and 48/48 separate quick regression snapshots.
-- Next on this branch, implement archive transactions, Legacy evidence, validation, persistence and deterministic replay before exposing purchases. Then integrate estate presentation and run [the complete protocol](ARCHIVE_EXPERIMENT.md). No additional implementation approval is needed. No approval for merge, deployment, player recruitment or analytics.
+- [0df2493](https://github.com/ThatMattCat/heirloom-downs/commit/0df249317a2f6cd132d94c085f141adef8c6b17d) isolates free history, identity, ancestry, racing distinctions, search and read-only navigation. No order, save format or engine change. Tested on Linux x64, Node 24.24.0 with 69/69 automated tests including 18 pilot snapshots, all nine frozen files and 48/48 separate quick regression snapshots.
+- Added archive transactions, Legacy evidence, validation, staged persistence and rules 4 replay. All 7 transaction tests passed on this commit’s engine. Private Chromium 158 desktop and emulated touch phone checks passed for free navigation and save immutability. Historical verification underway. Next, integrate the archive interface and estate presentation, then run [the complete protocol](ARCHIVE_EXPERIMENT.md). No additional implementation approval is needed. No approval for merge, deployment, player recruitment or analytics.
 
 ## Phase 1 review history
 
