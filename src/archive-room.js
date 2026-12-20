@@ -202,7 +202,8 @@ function datePlate(group, { week: w, sample }) {
 // Keep pairs stacked on a portrait phone, even if long inscriptions and
 // wrapped navigation leave a short gap. Allow for floating zoom controls.
 export function frameArchive(cam, a, zoom, w, h, top, bottom, pair, side = 0) {
-  const free = Math.max(h * 0.23, bottom - top);
+  // Wrapped names can leave less than a quarter of a compact screen.
+  const free = Math.max(1, bottom - top);
   const stack = pair && (free > w || (w <= 540 && h > w));
   const width = pair && !stack ? 5.65 : 2.97, height = stack ? 6.36 : 3.2;
   const usable = Math.max(w / 2, w - 2 * side);
