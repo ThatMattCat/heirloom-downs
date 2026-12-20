@@ -149,3 +149,49 @@ The desktop check and the corrected 360×800 check each repeated **20 full galle
 The broad integration checks ran on [5cc5516](https://github.com/ThatMattCat/heirloom-downs/commit/5cc55161191b92eacdec3c46109feb7c41b6bfe2). The camera correction, phone rotation and resource rerun, keyboard and accessibility checks and Legacy import were tested against [d604e30](https://github.com/ThatMattCat/heirloom-downs/commit/d604e30e6e3de4a6335f3eb181b40f0855f03971). Final private test SHA-256 `24e37ad1cca5248b741a6759ce6644503e45ffbcb91ba931fdcda9cf42f3eeea`, isolated production SHA-256 `3bc40dd0fa3f6dbbc3418cb0f4ebcee62367963b767338dbbc72330f08082e4b`.
 
 **Limits.** Some initial screenshot and tap operations timed out with concurrent CPU-heavy jobs. The affected paths passed on retry. One session with a recurring fixture initializer restored the starting fixture on reload. The cause was not established. It did not recur with the initializer removed after first load, or with an explicit import and three reloads in a never-seeded production profile. Recheck persistence on a physical device before release. Phone and tablet checks were emulations. No physical mobile hardware, real screen reader, mobile Safari or player testing was available. No analytics or player contact.
+
+## Independent review · December 19, 2026
+
+**Split the free records from the paid feature. Reject the 15,000 wing for general release under the registered criteria. Hold the 5,000 bay without attributing the miss to its price.** The following additional comparisons are exploratory. The registered decision rules above remain unchanged.
+
+### What the checks establish
+
+The [plan at 6704441](https://github.com/ThatMattCat/heirloom-downs/blob/670444177be60711722188fb83f3b793f4789934/ARCHIVE_EXPERIMENT.md) predates the implementation. I compared its sampling and decision rules with the runner and checked the original trajectories independently. The branch's historical policies, 60 Hz simulator, fixtures and snapshot columns are unchanged. The three grids have disjoint identities. The stress comparisons reuse primary controls. They contribute no extra independent control observations.
+
+- Rebuilt founder and seed identities, the factor grid, all 63,504 deadline rows, the exposure order, cash flows including first-win and Crown extras, and the 28 points, worst seeds and intervals. Independent arithmetic reconciled 5,080,320 opening decisions, 23,218,771 actions, 2,450,496 starts and 174,240,000 coins charged for 17,164 orders. Each primary interval uses the same deterministic resampling of 32 whole seed blocks with all 36 founders and matched arms intact. All 26 passes and both failures reproduced.
+- A second reconstruction ran the original eight policies and an independently coded nonbreeder against recorded placements. It reconciled subject choices, qualification dates, 975,538 Cup observations, 70,712 Cup starts, 31,806 bids and the order sequence. Across 10,152 guarded versus never pairs, ordinary choices agreed before the first order, or throughout for nonbuyers. The separate engine runs exercise the full physics and journal replay. The compact traces alone omit inputs needed to do that.
+- The 36 pairs exhaust the available choices. Estate seeds vary recruitment and genetics. Race inputs and schedules recur. For example, the 1,152 never-buy casual managers had only 36 distinct decision paths through week 24 in each riding preset. The intervals measure sensitivity to estate streams. The 28 criteria overlap, and counting passes does not give a probability of success. There are no observations of willingness to spend or voluntary return visits.
+
+### Why the progression checks are weak
+
+Every one of the 5,362 primary guarded wings came after all three facilities. The casual managers bought the orchard in week 25 and first bought a wing no earlier than week 77. A breeder's first homebred win is a prerequisite of its scripted first purchase. Neither early measure could reveal displacement here.
+
+| Guarded breeder comparison | Paced | Casual riding |
+| --- | ---: | ---: |
+| Owners with a wing by week 216 who bought a second display | 232/240 | 57/59 |
+| Owners first buying in weeks 217–240 who bought a second display | 103/338 | 36/117 |
+| Matched controls first winning at generation ≥3 before the guarded wing | 434 | 101 |
+| Matched controls first doing so in the order week or later | 7 | 1 |
+| Matched controls never doing so by week 240, among wing owners | 137 | 74 |
+
+The timing groups select for wealth, success and remaining time. They cannot identify a causal price effect. Only 93/1,152 casual-riding breeders bought the second display, yet 93/176 wing owners did. The wing is the main access problem. Omitting any one seed still gives 14.87–15.59% wing incidence and 7.71–8.33% second-bay incidence. All 36 pairs contribute to every retained block. Under the recorded decision points, even the 330/1,152 never-buy careers with an eligible 15,000 offer fall short of 30%. That observation does not bound other policies or new seeds.
+
+The paced breeder net gain of one generation-three-or-deeper winner hides one loss and two gains. Almost every control that attained the milestone and whose counterpart bought had already attained it before exposure. Preserve the all-career denominators. A separately approved study should also report the number still at risk when an offer first becomes payable and follow breeding, readiness and replacement delays after that point.
+
+### The cost of racing-only access
+
+With the registered maximum bid, each rival can bid at most one increment less. Across all 4,440 lots from the 37 study and historical seeds over 40 sale periods, every affordable maximum won. In isolated tie and lower-bid cases, 4,069 ties and 6,998 lower bids lost without a charge or acquisition. Two played examples also survived full replay. The real loss path works. This policy never chooses it.
+
+A founder qualified first and supplied the first display in every primary racing-only buying career. In never-buy careers 991/1,152 paced and 670/1,152 casual-riding stables qualified before their first bid. All 46 paced control Cup wins came from founders in only three pairings. Guaranteed recruitment helps maintain a rotation. It cannot by itself explain the universal sporting qualification. These results combine decisions about auction bidding, feeding, training and race selection.
+
+Under casual riding, guarded nonbreeders had 46,067 unsuccessful recruitment weeks against 31,057 in controls. Observed weeks without a legal Clover starter rose from zero to 275 across 230/1,152 careers. All ended in a rest with one runner. In a separate readiness calculation, a 175-coin feed could have made 252 of those starts legal, 228 while preserving 4,000. The other 23 required recovery. No hypothetical feeds enter the registered results. There was no permanent lockout. The 650 closing-balance check missed this disruption. The eager stress test also shows why dropping the reserve can hurt even when purchase counts stay constant.
+
+### Release boundaries
+
+The original [free-only commit](https://github.com/ThatMattCat/heirloom-downs/commit/0df249317a2f6cd132d94c085f141adef8c6b17d) could load duplicate identities and could treat an inconsistent Legacy grade as earned once ordinary podiums accumulated. Carry forward structural identity, allocation, totals, the Legacy evidence code and tests, safe navigation, accessible links and line-name search in a free candidate. Leave paid code, controls, order commands and the rules 4 transition out of that candidate. Test its own export and upgrade path before proposing a release.
+
+The [historical v4 game](https://github.com/ThatMattCat/heirloom-downs/blob/9c90cf8a168bacecbdb2c4ade6e4612f5df2ffa6/src/career.js) already offered all 36 pairs. Generating each pair with that code confirmed that the approved conservative Legacy whitelist recognizes both founders in 2 pairs, one in 14 and neither in 20. This is a count of possible combinations, with no information about their popularity. All load. Uncertain origins stay unknown. Named lines and racing remain independent routes. The old Cup entry logic can also admit a Legacy runner whose uncertain grade is insufficient for display recognition. The UI explains this distinction. Changing either eligibility rule needs a separate decision.
+
+The album's strongest interaction is following a former name through retirement back to the living family. Search, readable captions and the links back to current records matter more on a phone than the small text on the 3D frame. The confirmation names a fixed inscription, exact debit and remaining balance. With large type in landscape, the permanence warning can require scrolling, and a crowded 320×568 layout leaves little room for portraits until the controls are hidden. Keep the warning in the pinned area in a future design review. No real devices, screen reader sessions or player interviews were available.
+
+A repeated guarded initializer reproduced the suspected stale save on the original 5cc5516 private build. On reload the fixture saw the session marker missing while the correct 52,788 balance was still in local storage. It reset the balance to 72,788 before the game loaded. A no-game file control reproduced the marker loss in 3/12 guarded reloads and retained the correct balance in 12/12 one-time setups. The original build with one-time setup and an unseeded production import each retained the two purchases for three successive reloads. This isolates a fixture mechanism. The earlier uninstrumented incident cannot be attributed with certainty. A separate genuine stale-tab overwrite was reproduced and corrected. Comparing last-seen storage bytes detects sequential conflicts. It cannot lock two simultaneous writers across tabs.

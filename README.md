@@ -26,9 +26,9 @@ On touchscreens, drag anywhere in the lower left to steer and adjust pace. Slide
 
 ## Family records
 
-In the Phase 2 source build, choose **Records → Family** to find a horse by current or former name. **Bloodlines** in a profile or the breeding barn opens the same free book. Follow parents, offspring, inherited lines and the paths from winners to their founders. The book includes retired horses and foals in waiting. Browsing leaves your active runner, selected race and breeding choices alone.
+In the Phase 2 source build, choose **Records → Family** to find a horse by current name, former name or bloodline. **Bloodlines** in a profile or the breeding barn opens the same free book. Follow parents, offspring, inherited lines and the paths from winners to their founders. The book includes retired horses and foals in waiting. Browsing leaves your active runner, selected race and breeding choices alone.
 
-A winning descendant can earn a family display with either of your original founders or an ancestor whose named line reached that heir. A runner with three podiums including a graded podium earns a racing display, even without breeding. The Gold Cup winner rosette is separate. Only a recorded win in that race earns it. Legacy records mark gaps and estimated totals. All of this history is free.
+A winning descendant can earn a family display with either of your original founders or an ancestor whose named line reached that heir. A runner with three podiums including a graded podium earns a racing display, even without breeding. The Gold Cup winner rosette is separate. Only a recorded win in that race earns it. Legacy records mark gaps and estimated totals. Some earlier careers allowed a wider selection of founders. The book recognizes only the original three Legacy stock identities when their markings and records agree. Other uncertain origins stay unknown. All of this history is free.
 
 ### Displaying a record on your estate
 
