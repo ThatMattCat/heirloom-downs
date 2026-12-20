@@ -4,13 +4,101 @@ Start here for the economy work in [ThatMattCat/heirloom-downs](https://github.c
 
 ## Current checkpoint
 
-**Phase 2 release review · December 19, 2026 Pacific · save protection corrected · release on hold**
+**December 20, 2026 Pacific · Phase 2 implemented · release on hold**
 
-Latest tested implementation [b3009b4](https://github.com/ThatMattCat/heirloom-downs/commit/b3009b40111c105bd6f3c3d583bd686f396becda), tree `8185bd5407dbe956a5b86e96a629b7c7910059d9`. Matt authorized pushing the fix, regression test and this handoff to the existing working branch. The implementation was verified on GitHub at 19 ahead, zero behind. This handoff adds documentation only. Matt stopped Windows verification and requested continuation in Codex Cloud. All Windows simulation workers have stopped.
+**Next task for Codex CLI on Matt’s Linux box** — Independently verify the family records and estate archive on [codex/family-records-archive](https://github.com/ThatMattCat/heirloom-downs/tree/codex/family-records-archive). Start with the checks below. The repository contains the code, fixtures, experiment protocol and expected results. A fresh Linux run can proceed without the private Windows files.
+
+- **GitHub.** Phase 1 merged in [PR #1](https://github.com/ThatMattCat/heirloom-downs/pull/1). At handoff, `main` was `26ea1155cb116158827eebc99d809908edfa0dc3`. The prior [handoff commit](https://github.com/ThatMattCat/heirloom-downs/commit/0d594feda3032d1eca8414be5f8a709322d4a33d) was 20 commits ahead and zero behind. No Phase 2 PR exists. Only `HANDOFF.md` has changed since the [tested implementation](https://github.com/ThatMattCat/heirloom-downs/commit/b3009b40111c105bd6f3c3d583bd686f396becda) at `b3009b4`.
+- **Evidence.** Windows passed 106/106 tests after the save fix. The long Windows runs predate that fix and stopped partway through. Linux verification of this revision, both private builds and real browser checks remain open. [Published results](ARCHIVE_RESULTS.md) describe earlier code.
+- **Decision.** Keep recognition free. Simulated casual-riding breeders missed both purchase targets. Review a separate free records candidate after verification. The [extraction plan](#free-only-extraction-for-matts-decision) still needs Matt’s approval.
+
+Verification, fixes for reproduced defects on this branch and handoff updates are in scope. **No extraction, new branch, PR, merge, deployment, publication, eligibility adjustment, pricing experiment, player contact, analytics or Phase 3 is authorized.** Keep the tracked Pages file unchanged.
+
+### Start on Linux with Codex CLI
+
+Read [AGENTS.md](AGENTS.md), [README.md](README.md), [BALANCE.md](BALANCE.md), [FAMILY_RECORDS.md](FAMILY_RECORDS.md), [the protocol](ARCHIVE_EXPERIMENT.md), [the results](ARCHIVE_RESULTS.md) and [the runner guide](tools/archive/README.md). Check both remote tips and any new PRs, reviews or checks. From the root of a clean checkout, confirm the current branch and compare the source before reusing any evidence. Preserve local edits and investigate any drift.
+
+```bash
+git fetch origin refs/heads/main:refs/remotes/origin/main refs/heads/codex/family-records-archive:refs/remotes/origin/codex/family-records-archive
+git status --short --branch
+git rev-parse HEAD origin/codex/family-records-archive origin/main
+git diff --exit-code b3009b40111c105bd6f3c3d583bd686f396becda HEAD -- . ':(exclude)HANDOFF.md'
+node -p "[process.platform, process.arch, process.version, require('node:os').availableParallelism()]"
+free -h
+df -h .
+```
+
+Use Linux x64 with Node 24.24.0 for reference measurements. Check CPU and memory limits before choosing worker counts. Use a dedicated checkout for this revision and runtime. The following Bash commands assume the reference worker counts fit. If fewer workers are available, record the actual counts and any missing comparisons.
+
+```bash
+set -euo pipefail
+npm install --include=dev --no-package-lock
+npm test
+mkdir -p .economy
+node tools/fixtures/economy-pilot.mjs 1 1 > .economy/pilot.csv
+diff -u tools/fixtures/economy-default.csv .economy/pilot.csv
+npm run economy:check
+node tools/archive.mjs quick --workers 2 --out .economy/quick-2
+node tools/archive.mjs quick --workers 4 --out .economy/quick-4 --check .economy/quick-2/snapshots.jsonl
+for report in snapshots.jsonl careers.jsonl traces.jsonl summary.json
+do
+  cmp ".economy/quick-2/$report" ".economy/quick-4/$report"
+done
+```
+
+Expect 18 pilot rows, 48 historical quick rows and 36 archive quick rows. Check the [Linux fingerprints](#simulation-boundaries) and [ordered snapshot hashes](ARCHIVE_RESULTS.md#reproduction-and-verification). Investigate mismatches before starting dependent runs. Keep the existing fixtures intact.
+
+### Long runs and recovery
+
+Start with an empty set of long-run directories under `.economy/` for this revision. Run these steps in order. The first bridge seed is a subset. Verify and save its report hashes privately before the full bridge replaces its reports and reuses the completed careers.
+
+```bash
+set -euo pipefail
+npm run economy:full -- --workers 9
+npm run economy:full -- --workers 9 --riding casual --policies farmer,purse,graded --collecting off --seeds 1 --out .economy/riding
+sha256sum .economy/{full,riding}/snapshots.jsonl
+node tools/archive.mjs bridge --seeds 1
+sha256sum .economy/archive-v1/bridge/snapshots.jsonl
+```
+
+After checking the 2,880 paced careers, 108 casual careers and 1,296 first-seed bridge careers against the published hashes, continue with the full batches.
+
+```bash
+set -euo pipefail
+node tools/archive.mjs bridge
+node tools/archive.mjs primary
+node tools/archive.mjs stress
+sha256sum .economy/archive-v1/{bridge,primary,stress}/snapshots.jsonl
+```
+
+- **Resume** by repeating the interrupted command in the same checkout without `--fresh`. Use one writer per output directory. The bridge reads paced history and stress reads primary controls. Never import Windows checkpoints into a Linux run.
+- **Verify** 6,480 bridge, 13,824 primary and 864 stress careers. For each full archive batch require `accepted` and `complete` to be true and `errors`, `missing` and `missingFromPlan` to be empty in `manifest.json`. Follow the independent accounting and browser checks [below](#decision-and-outstanding-release-work).
+- **Hand back** the tested SHA, runtime, counts, hashes, discrepancies, remaining checks and exact resume command in this file. Keep raw reports, checkpoints, browser captures and builds private. Leave `docs/index.html` unchanged. Follow [the session checklist](#finish-every-working-session).
+
+### Private browser builds
+
+Use the same committed revision as the simulations. After installing dependencies, build in two temporary copies so the production build can write its own Pages file. Use a clean browser profile and synthetic careers for [the browser matrix](ARCHIVE_EXPERIMENT.md#verification-before-review). Record the browser, WebGL renderer and real or emulated device for each check.
+
+```bash
+set -euo pipefail
+preview=$(mktemp -d)
+for mode in test production
+do
+  mkdir "$preview/$mode"
+  git archive HEAD | tar -x -C "$preview/$mode"
+  ln -s "$PWD/node_modules" "$preview/$mode/node_modules"
+done
+(cd "$preview/test" && node src/build.cjs --test)
+(cd "$preview/production" && node src/build.cjs)
+printf '%s\n' "$preview/test/src/test.html" "$preview/production/docs/index.html"
+git diff --exit-code HEAD -- docs/index.html
+```
+
+### Prior Windows review
+
+The last tested implementation was `b3009b40111c105bd6f3c3d583bd686f396becda`, tree `8185bd5407dbe956a5b86e96a629b7c7910059d9`. All Windows simulation workers stopped at Matt’s request.
 
 The reviewed remote baseline was [f46b762](https://github.com/ThatMattCat/heirloom-downs/commit/f46b762dc7fe8479860075c22f4acb5e6f3dda00) on [codex/family-records-archive](https://github.com/ThatMattCat/heirloom-downs/tree/codex/family-records-archive), 18 ahead of main and zero behind. Only this document differed from the [75ae24c implementation](https://github.com/ThatMattCat/heirloom-downs/commit/75ae24cbc50e44d49eb254a80242c7573706fb70). All 75 non-Pages files matched GitHub by blob SHA. The main comparison covered 46 files. The simulation dependency graph matched the previously reviewed 39d805a source. The changes since then were three documents, profile and training text, and its test. Main remained `26ea1155cb116158827eebc99d809908edfa0dc3` at the reviewed tree `9559023a4427eb95586a43595c5cb40d105b8da5`. [PR #1](https://github.com/ThatMattCat/heirloom-downs/pull/1) merged December 19 at 18:10:41 UTC. Its former branch was absent. No other PR, comment, submitted review or review thread. All three main Pages checks succeeded. Claude queued with zero runs on the checked tips. Recheck GitHub before proceeding.
-
-Matt approved Phase 2 implementation and the work is complete. Only narrowly verified defect corrections on this branch and the handoff are in scope. **No extraction, new branch, PR, merge, deployment, publication, eligibility adjustment, pricing experiment, player contact, analytics or Phase 3 is authorized.** Do not change the Pages file. Keep all recognition free.
 
 ### Save correction and verification
 
@@ -54,9 +142,9 @@ If deliberately resuming only this old Windows evidence, use the packet on f46b7
 
 **Free records merit a separate candidate. Reject the 15,000 wing for general rollout. Hold the 5,000 bay.** Casual-riding breeders earned free recognition in 1,152/1,152 controls. Guarded uptake was 176/1,152 (15.28%, 13.54–17.02%) and 93/1,152 (8.07%, 6.51–9.64%), short of 30% and 10%. Paired ordinary decisions changed in 126 careers, including 179 fewer hires across 121 careers and nine fewer foals. The second purchase depends on first-purchase access and time remaining. The scripts do not estimate a standalone bay price effect or human interest. Maximum bidding guarantees recruitment under the tested conditions when an eligible lot is affordable. Keep exploratory hiring, breeding and replacement outcomes separate from registered gates.
 
-**Next action** — Continue verification in Codex Cloud on Linux x64 Node 24.24.0. Fetch the working branch explicitly, verify HEAD against GitHub and ensure only this document differs from b3009b4 before relying on its results. Verify the actual runtime and available CPU, disk and memory before long runs. Install pinned npm dependencies in an isolated checkout and arrange a WebGL 2 browser. Check which private evidence files are actually accessible. Keep the Windows packet separate. Checkpoint completed blocks privately if interrupted. Exact Linux coverage in this follow-up is zero. WSL denied access, both named private ZIPs failed at DNS, the registry was unreachable, esbuild was unavailable and the browser failed to attach to the private file and loopback tests. Neither private build could run. No refreshed real WebGL, visual, accessibility or device sign-off. Do not carry over an earlier UI result as current.
+**Linux review scope.** Run the simulations and browser checks on Matt’s Linux machine using Codex CLI. The previous Windows session could not access WSL, the two older evidence ZIPs, the npm registry, esbuild or a working browser connection. Neither private build ran there. Real WebGL, visual, accessibility and device checks remain outstanding for the corrected source.
 
-1. Read Heirloom-Downs-Phase-2-Evidence.zip and Heirloom-Downs-Phase-2-Review-Checkpoint.zip. Inspect their contents, manifests, checksums, matching, accounting and arithmetic independently, verifying the source digest for each. Keep earlier evidence distinct from new runs. Follow [the full protocol](tools/archive/README.md#running-the-experiment) including nine workers for the two fresh historical grids. Omit `--fresh` when resuming a matching interrupted run. Reconcile all [published snapshot hashes](ARCHIVE_RESULTS.md#reproduction-and-verification), all four deterministic files for each grid across worker counts, 8,640 bridge projections, raw traces and all 28 primary points, intervals and thresholds. Use an isolated output root per source and runtime.
+1. If available locally, audit `Heirloom-Downs-Phase-2-Evidence.zip` and `Heirloom-Downs-Phase-2-Review-Checkpoint.zip` independently. Inspect their manifests, checksums, matching, accounting, arithmetic and source digests. If absent, record the gap and continue the fresh Linux runs. Keep earlier evidence distinct from new runs. Follow [the full protocol](tools/archive/README.md#running-the-experiment) including nine workers for the two fresh historical grids. Omit `--fresh` when resuming a matching interrupted run. Reconcile all [published snapshot hashes](ARCHIVE_RESULTS.md#reproduction-and-verification), all four deterministic files for each grid across worker counts, 8,640 bridge projections, raw traces and all 28 primary points, intervals and thresholds. Use an isolated output root per source and runtime.
 2. In separate private copies with pinned dependencies run `node src/build.cjs --test` and `node src/build.cjs`. Preserve the tracked Pages entry. Follow [the browser matrix](ARCHIVE_EXPERIMENT.md#verification-before-review), including the latest profile and training labels, first-launch and loaded stale tabs, order retry, import cancellation, clean reload and WebGL disposal. Use single initialization and compare warm scene resources. Record exactly which devices are emulated.
 3. After review ask Matt whether to authorize a **separate free-only candidate from reverified main with unchanged eligibility and the unsupported-save protection below**. This decision would authorize extraction and tests alone. A PR, merge and deployment each require separate direction.
 
