@@ -4,7 +4,7 @@ Start here for the economy work in [ThatMattCat/heirloom-downs](https://github.c
 
 ## Current checkpoint
 
-**Independent review · December 19, 2026 · corrected-engine verification underway**
+**Independent review · December 19, 2026 · verification complete · split recommended**
 
 Matt approved Phase 2 implementation. It is complete. Do not request that approval again. **No authorization for a PR, merge, deployment, release split, price experiment, change to eligibility, player contact, analytics or Phase 3.** Keep family records free. Continue on [codex/family-records-archive](https://github.com/ThatMattCat/heirloom-downs/tree/codex/family-records-archive). The commit containing this checkpoint changes documentation only.
 
@@ -22,24 +22,19 @@ Linux x64, Node 24.24.0. Read [independent findings and evidence limits](ARCHIVE
 - Corrected engine digest `222e0c91139d75d13bb93081634c67fa334396e7306829c88018b8c6f36ad769`. 104/104 tests, 18 pilot, 48 historical quick and two fresh archive quick runs with all four reports identical. Nine frozen exports retained statuses. 30,420 pedigree comparisons included 72 equal shortest paths. Historical v4 coverage was tested with all 36 pairs. Additional synthetic tests covered 108 Legacy cases, 216 orders and losing bids. The original free commit alone fails duplicate identity and uncertain Legacy grade checks.
 - Private builds of 39d805a matched SHA-256 `40455906b3327a8ba5a75827d56bb1cf185dc90ac96c27d1bbc09877bfdd3e56` (test) and `594a573bff9dce732907e13bc1473a7d3507925d2baef3e89fe523ab6775d7b4` (production). Offline Chromium 158.0.8127.0 on ANGLE SwiftShader covered desktop, emulated touch phone in both orientations, tablet, keyboard, accessibility tree, reduced motion, 150% text, 59 horses/24 bays, a synthetic 5,000-horse case, failed storage, replay cancellation, tampering, import, retirement and reload. Twenty post-warm-up cycles per desktop and phone showed stable resource counts. The recurring test initializer reproduced a stale reload before game code ran. One-time initialization and clean import passed. No physical hardware or actual assistive software. Sequential stale writes are guarded, simultaneous localStorage writes cannot be locked by this check.
 
+### Completed reproduction on the corrected engine
+
+All requested simulation runs are complete. No missing, failed or unverified keys remain. The interruption during the fresh paced run preserved 592 verified jobs. All 1,776 rows in that subset matched the original by identity. Resuming without `--fresh` accepted all 592 and finished the other 2,288. Historical paced and casual hashes, archive quick, first bridge seed, bridge, primary and stress all match the [published hashes](ARCHIVE_RESULTS.md#reproduction-and-verification). The historical simulator fingerprint was `d7ccea2f571941df49fa62ab750baf00ebac2434d07e79f5b1d1fa9e91a9dbe4`. Only browser and gallery test changes separated the tested source trees during the historical run.
+
+- Nine workers completed 2,880 paced and 108 casual careers. A four-worker paced resume matched the CSV, snapshots and summary byte for byte. The 12 archive quick careers were freshly computed with two and four workers.
+- The corrected archive runs used 39d805a and eight workers. The 1,296-job first bridge seed was reused in the 6,480-job bridge. All 8,640 comparable records matched field by field. The 13,824 primary and 864 stress careers started from empty checkpoint sets. In total, 21,168 careers passed JSON round-trip replay, covering 63,504 snapshots and 2,450,496 starts. A three-worker resume of each full grid reproduced the four reports exactly. All reports matched the original private evidence. No older engine checkpoints entered the corrected simulation.
+- The final arithmetic, trace and seed checks cover 23,218,771 actions, 17,164 orders and 28 estimates. The two failed gates were guarded casual-riding breeder wings at 176/1,152 and additional displays at 93/1,152. Every primary guarded wing followed all three buildings. Under casual riding, guarded nonbreeders recorded 15,010 more unsuccessful recruitment weeks than matched controls, despite zero sub-650 closes. No permanent lockout was observed. Human interest remains unknown. The private review supplement is Heirloom-Downs-Phase-2-Review-Checkpoint.zip. Generated reports and browser pages remain outside Git.
+
 ### Decision and precise next action
 
 **Split recommended. No merge decision yet.** Keep the [free book](https://github.com/ThatMattCat/heirloom-downs/commit/0df249317a2f6cd132d94c085f141adef8c6b17d) with free validation, Legacy facts, allocation and UI protections from [3d4ab84](https://github.com/ThatMattCat/heirloom-downs/commit/3d4ab84fdc135ea59aefee68696e4b008f297ebc) and the review. Before a separate release decision, address the design choice that the approved Legacy whitelist recognizes neither founder in 20 of 36 possible historical v4 pairs. Leave uncertain origins unknown unless Matt decides otherwise. The 15,000 offer fails for casual-riding breeders. The 5,000 price has no isolated causal estimate. Do not change either or begin a new experiment.
 
-**Finish the corrected-engine reproduction first.** A first interruption left 592/2,880 verified fresh paced checkpoints. All 1,776 completed snapshots matched 5d20d53. The private Heirloom-Downs-Phase-2-Review-Checkpoint.zip holds these files and keys.json with every completed and pending key at that checkpoint. Use later verified local progress first. Save the hidden marker when restoring paused-full to .economy/full. The completed set at interruption was every job for pairs 1–7, plus pair 8 with both collecting modes at seed 1 for every policy, seed 6 for casual/experienced/farmer/breeder/noStaff/selective, and seed 25 for casual/experienced. At this checkpoint 2,288 paced, all 108 sensitivity and all 6,480 bridge, 13,824 primary and 864 stress keys remained for this new digest. Resume, never combine different engine digests.
-
-```sh
-npm run economy:full -- --workers 9
-npm run economy:full -- --fresh --workers 9 --riding casual --policies farmer,purse,graded --collecting off --seeds 1 --out .economy/riding
-node tools/archive.mjs quick --workers 2
-node tools/archive.mjs quick --workers 4 --check .economy/archive-v1/quick/snapshots.jsonl
-node tools/archive.mjs bridge --seeds 1
-node tools/archive.mjs bridge
-node tools/archive.mjs primary
-node tools/archive.mjs stress
-```
-
-Compare the six hashes in ARCHIVE_RESULTS.md, the first bridge seed, all 8,640 projected rows, each exact key set, every final replay and all four deterministic reports on resume. Report exact outstanding keys if interrupted. Once complete return the independent release recommendations and seek a decision on a free candidate, without making the split.
+**Next objective for Matt’s decision.** Prepare a free-only extraction plan against current main, including a comparison of conservative Legacy recognition with a strictly evidenced v4 stock rule. Specify the exact code and tests to carry, the handling of uncertain records and the compatibility checks for older and newer exports. Keep the current rules unless separately approved. No split implementation, new branch, PR or deployment is authorized by this checkpoint. Keep any future single-variable wing-price proposal separate and preserve rules 4 for existing orders.
 
 ## Phase 1 review history
 
