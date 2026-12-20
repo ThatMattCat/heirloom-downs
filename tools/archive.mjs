@@ -27,6 +27,7 @@ function configure() {
     },
   });
   if (positionals.length !== 1) throw Error(usage);
+  if (values.check === '') throw Error('Supply a snapshots file for --check');
   const [batch] = positionals;
   const options = {};
   for (const name of ['pairs', 'seeds', 'policies', 'riding', 'collecting', 'arms']) {
@@ -120,7 +121,7 @@ function report(config, manifest) {
   let matched = 0;
   function output(name) {
     const file = join(out, name), tmp = file + '.' + process.pid + '.tmp';
-    const channel = { file, tmp, fd: openSync(tmp, 'w'), hash: createHash('sha256') };
+    const channel = { name, file, tmp, fd: openSync(tmp, 'w'), hash: createHash('sha256') };
     pending.push(channel);
     return value => {
       const data = JSON.stringify(value) + '\n';
@@ -161,7 +162,7 @@ function report(config, manifest) {
     for (const channel of pending) {
       closeSync(channel.fd);
       channel.fd = null;
-      hashes[channel.file.slice(out.length).replace(/^[/\\]/, '')] = channel.hash.digest('hex');
+      hashes[channel.name] = channel.hash.digest('hex');
     }
     if (check && sha256(readFileSync(check)) !== hashes['snapshots.jsonl'])
       throw Error('Archive regression. Previous reports unchanged.');

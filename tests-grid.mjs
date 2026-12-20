@@ -66,6 +66,12 @@ test('Reordered workers, interrupted subsets and damaged archive files preserve 
   ok('1/2');
   assert.deepEqual(reports(), before);
   const check = join(out, files[0]);
+  assert.equal(run('--arms', 'never', '--check', '').status, 1);
+  assert.deepEqual(reports(), before);
+  // join() normalizes the destination. Report keys must not depend on its spelling.
+  ok('2/2', '--out', out + '/./', '--check', check);
+  assert.deepEqual(Object.keys(manifest().reports).sort(), [...files].sort());
+  assert.deepEqual(reports(), before);
   for (let i = 0; i < 2; i++) {
     const failure = run('--arms', 'never', '--check', check);
     assert.equal(failure.status, 1);
