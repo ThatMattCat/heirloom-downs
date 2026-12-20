@@ -2838,6 +2838,9 @@ kbd {
   gap: 16px;
   padding-bottom: 14px;
 }
+.shop .modalhead h2 {
+  overflow-wrap: anywhere;
+}
 .shop .body {
   padding-top: 0;
 }
@@ -3185,7 +3188,6 @@ kbd {
   }
   .shop .modalhead h2 {
     font-size: 26px;
-    overflow-wrap: anywhere;
   }
   .shopmoney {
     font-size: 13px;
