@@ -10,6 +10,7 @@ function estateFounder(s, h, origin) {
   if (h.parents.length || h.generation !== 1 || h.auction != null) return false;
   if (s.journal) return s.journal.founders.includes(h.id) &&
     origin?.source === 'founder' && origin.week === 0 && !origin.parents.length;
+  if (h.ancestors.length || h.available !== 0) return false;
   const stock = original[h.id];
   return !!stock && stock.every((v, i) => v === [h.sex, h.color, h.blaze, h.socks][i]);
 }
@@ -36,6 +37,7 @@ export function validateFamily(s) {
   }
   for (const h of s.horses) {
     if (!owned(h.id) || h.id > s.lastId || !Array.isArray(h.lines) ||
+        !['Mare', 'Stallion'].includes(h.sex) || !Number.isSafeInteger(h.generation) || h.generation < 1 ||
         new Set(h.lines).size !== h.lines.length ||
         h.lines.some(i => !Number.isInteger(i) || !s.lines[i]) ||
         (h.parents.length && h.parents.length !== 2)) throw Error('Invalid pedigree');
@@ -59,13 +61,19 @@ export function validateFamily(s) {
   }
   if (queue.length !== horses.size) throw Error('Circular pedigree');
   if (s.journal) {
+    if (s.journal.origins.length !== horses.size) throw Error('Incomplete origins');
     const seen = new Set();
     for (const o of s.journal.origins) {
       const h = horses.get(o.id);
       if (!h || seen.has(o.id) || typeof o.name !== 'string' || !Array.isArray(o.parents) ||
+          o.sex !== h.sex || o.generation !== h.generation ||
           o.parents.length !== h.parents.length || o.parents.some((id, i) => h.parents[i] !== id) ||
-          !Array.isArray(o.lines) || o.lines.some(i => !h.lines.includes(i) || s.lines[i].id === h.id) ||
+          !Array.isArray(o.lines) || new Set(o.lines).size !== o.lines.length ||
+          o.lines.some(i => !h.lines.includes(i) || s.lines[i].id === h.id) ||
           !Number.isSafeInteger(o.week) || o.week < 0 || o.week > s.week) throw Error('Invalid origin');
+      const founder = s.journal.founders.includes(h.id);
+      const source = founder ? 'founder' : h.parents.length ? 'foal' : h.auction != null ? 'auction' : 'rescue';
+      if (o.source !== source || (founder && !estateFounder(s, h, o))) throw Error('Invalid provenance');
       seen.add(o.id);
     }
     if (s.journal.founders.some((id, i) =>
@@ -130,7 +138,20 @@ export function familyIndex(s) {
     return null;
   }
 
-  function eligible(kind, subjectId, founderId = null) {
+  // Listing the whole archive needs reachability, never a route for every pair.
+  // A named line already has a proven chain. Only the original estate founders
+  // (two or three) may need a separate search, once per founder per index.
+  const descendants = new Map();
+  function descends(subject, ancestor) {
+    if (!descendants.has(ancestor)) {
+      const seen = new Set(children.get(ancestor));
+      for (const id of seen) for (const child of children.get(id)) seen.add(child);
+      descendants.set(ancestor, seen);
+    }
+    return descendants.get(ancestor).has(subject);
+  }
+
+  function eligible(kind, subjectId, founderId = null, trace = true) {
     const subject = horses.get(subjectId), founder = horses.get(founderId);
     if (!['family', 'racing'].includes(kind) || (kind === 'racing' && founderId !== null))
       return no('Choose a family or racing display.');
@@ -148,16 +169,17 @@ export function familyIndex(s) {
     const index = lineOf.get(founderId);
     const line = inherited.get(subjectId).has(index) ? index : null;
     if (!estate && line === null) return no('The heir must inherit this founder’s line.');
-    const route = path(subjectId, founderId, line);
-    if (!route) return no('Choose a direct descendant of this founder.');
+    const route = trace ? path(subjectId, founderId, line) : null;
+    if (trace ? !route : line === null && !descends(subjectId, founderId))
+      return no('Choose a direct descendant of this founder.');
     return { ok: true, reason: '', path: route, estate, line };
   }
 
-  function choices(subjectId) {
+  function choices(subjectId, trace = true) {
     const result = [], candidates = new Set(founders);
     for (const i of inherited.get(subjectId) || []) candidates.add(s.lines[i].id);
     for (const founderId of [...candidates].sort((a, b) => a - b)) {
-      const evidence = eligible('family', subjectId, founderId);
+      const evidence = eligible('family', subjectId, founderId, trace);
       if (evidence.ok) result.push({ kind: 'family', subjectId, founderId, ...evidence });
     }
     if (eligible('racing', subjectId).ok) result.push({ kind: 'racing', subjectId, founderId: null });

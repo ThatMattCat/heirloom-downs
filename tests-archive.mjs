@@ -180,6 +180,7 @@ test('Rules 4 replays same-week renames, multiple displays and retired horses, n
   for (const edit of [
     x => x.journal.rules = 3,
     x => x.journal.rules = 5,
+    x => x.journal.legacyFoals = 1,
     x => x.journal.actions.splice(old + 1, 1),
     x => x.journal.actions[old + 1][1] = 1,
     x => x.journal.actions[old + 1][3] = 2,
@@ -220,6 +221,27 @@ function recordedWinBudget(s) {
   }
   return heir;
 }
+
+test('A pre-bonus birth cannot occur after the change to rules 3 training', () => {
+  const s = G.newSave(1, 2, 1);
+  G.rest(s, s.horses[0]);
+  const foal = G.breed(s, ...s.horses, 'Bright');
+  assert.equal(foal.parentBonus, undefined);
+  G.awardMilestones(s);
+  replay(s);
+  s.journal.legacyFoals = 1;
+  assert.equal(verifyCareer(s).status, 'Unverified');
+  const old = structuredClone(s);
+  old.journal.rules = 2;
+  const upgraded = verifyCareer(old);
+  assert.equal(upgraded.status, 'Verified');
+  assert.equal(upgraded.career.journal.legacyFoals, 1);
+  assert.equal(upgraded.career.journal.legacyTrainingWeeks, 2);
+  s.journal.legacyTrainingWeeks = 1;
+  assert.equal(verifyCareer(s).status, 'Unverified');
+  s.journal.legacyTrainingWeeks = 2;
+  replay(s);
+});
 
 test('The rules 1 and 2 cutoffs survive commission, another workout and the next birth', () => {
   for (const rules of [1, 2]) {
@@ -294,6 +316,70 @@ test('Persisted bays have exact fields, supported counters and unique, chronolog
   assert.throws(() => G.validated(unowned));
 });
 
+test('Orders reject malformed annual accounts and preserve spending evidence across year and ledger rollovers', () => {
+  const order = [0, 'family', 31, 1];
+  for (const row of [null, 1, {}, { earned: 0 }, { spent: -1, earned: 0 },
+    { spent: Number.MAX_SAFE_INTEGER, earned: 0 }, { spent: 0, earned: null }]) {
+    const s = reload(fixture('graded'));
+    s.book.yearlies[G.year(s.week)] = row;
+    unchanged(s, order);
+    if (row?.spent !== Number.MAX_SAFE_INTEGER) assert.throws(() => reload(s), /annual accounts/);
+  }
+  const s = reload(fixture('graded'));
+  assert.ok(G.archive(s, ...order));
+  while (s.week < 120) G.rest(s, s.horses[0]);
+  assert.ok(G.archive(s, 1, 'family', 31, 2));
+  assert.ok(G.archive(s, 2, 'racing', 31, null));
+  for (let i = 0; i < 80; i++) G.post(s, 1, 'Rollover');
+  assert.deepEqual(reload(s), s);
+  for (const change of [
+    x => x.book.yearlies[5].spent = 14999,
+    x => x.book.yearlies[6].spent = 9999,
+    x => x.book.spent = 24999,
+    x => delete x.book.yearlies[6].spent,
+    x => x.book.archive[0].week--,
+  ]) {
+    const copy = structuredClone(s);
+    change(copy);
+    assert.throws(() => G.validated(copy), change.toString());
+  }
+});
+
+test('Two same-week plaques cannot gain a podium without another start', () => {
+  const s = reload(fixture('graded'));
+  assert.ok(G.archive(s, 0, 'family', 31, 1));
+  assert.ok(G.archive(s, 1, 'racing', 31, null));
+  G.settle(s, s.horses[2], G.meeting(s, 0), 8, 55);
+  const copy = reload(s);
+  copy.book.archive[0].subject.podiums--;
+  assert.throws(() => G.validated(copy), /Inconsistent inscriptions/);
+});
+
+test('New Legacy evidence agrees with the shared calendar, lifetime record and earlier plaques', () => {
+  const s = reload(fixture('legacy4')), [dam, sire] = s.horses;
+  G.post(s, 20000, 'Legacy budget');
+  G.settle(s, dam, G.meeting(s, 0), 1, 55);
+  G.settle(s, dam, G.meeting(s, 1), 2, 95);
+  G.rest(s, dam);
+  G.settle(s, dam, G.meeting(s, 0), 2, 55);
+  assert.ok(G.archive(s, 0, 'racing', dam.id, null));
+  G.settle(s, sire, G.meeting(s, 0), 1, 55);
+  while (s.week < 23) G.rest(s, dam);
+  G.settle(s, dam, G.meeting(s, 8), 1, 140);
+  assert.deepEqual(reload(s), s);
+  for (const change of [
+    (x, records) => records[1].firstWinWeek = 1,
+    (x, records) => records[0].firstWinWeek = 6,
+    x => x.horses[0].wins = 1,
+    x => x.horses[0].graded = 1,
+    x => x.horses[0].podiums = 3,
+  ]) {
+    const copy = structuredClone(s);
+    change(copy, copy.book.legacyRecords);
+    assert.throws(() => G.validated(copy), /Legacy/, change.toString());
+  }
+});
+
 test('Legacy grades stay uncertain until new personal evidence and never become a journal', () => {
   for (let version = 1; version <= 4; version++) {
     const raw = fixture('legacy' + version);
@@ -353,4 +439,37 @@ test('Legacy grades stay uncertain until new personal evidence and never become 
       assert.throws(() => G.validated(broken), edit.toString());
     }
   }
+});
+
+test('A stale tab cannot erase a newer order through a second confirmation, ordinary save or replacement', (t) => {
+  const prior = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  t.after(() => {
+    if (prior) Object.defineProperty(globalThis, 'localStorage', prior);
+    else delete globalThis.localStorage;
+  });
+  let bytes = JSON.stringify(fixture('graded'), null, 2), writes = 0;
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: key => key === G.KEY ? bytes : null,
+    setItem(key, json) {
+      assert.equal(key, G.KEY);
+      bytes = json;
+      writes++;
+    },
+  } });
+  const left = G.load(), right = G.load();
+  const stale = G.archiveQuote(left, 0, 'family', 31, 1);
+  const placed = G.persistArchive(right, G.archiveQuote(right, 0, 'family', 31, 2));
+  assert.ok(placed.ok, placed.reason);
+  const committed = bytes;
+  assert.match(G.persistArchive(left, stale).reason, /another tab/);
+  assert.equal(G.store(left), false);
+  assert.equal(G.store(G.newSave(), left), false);
+  assert.equal(bytes, committed);
+  assert.equal(writes, 1);
+  assert.equal(left.book.archive, undefined);
+  const current = placed.career;
+  assert.ok(G.store(current));
+  assert.ok(G.persistArchive(current, G.archiveQuote(current, 1, 'racing', 31, null)).ok);
+  assert.equal(G.load().book.archive.length, 2);
+  assert.equal(writes, 3);
 });

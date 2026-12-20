@@ -10,6 +10,7 @@ const origin = {
 };
 const section = (text) => `<h4 class="cap gold">${text}</h4>`;
 export const suffix = (count, noun) => escapeText(count) + ' ' + noun + (count === 1 ? '' : 's');
+export const gradeLabel = ({ graded, gradeUnknown }) => graded == null ? 'Unknown' : gradeUnknown ? '1+' : graded;
 
 export function pages(items, number, render, action, label) {
   const last = Math.ceil(items.length / 20) - 1;
@@ -55,11 +56,12 @@ export function familyView(s, records, view, { svg, portrait, statrow, btn, labe
   function results() {
     const { filter, query, retired } = view;
     const search = query.trim().toLowerCase();
-    const matches = (id) => {
+    const matches = (id, byLine = false) => {
       const h = horses.get(id);
       const f = facts.get(id);
       return (!retired || G.retired(s, h)) && (!search ||
-        [h.name, f.registered, ...f.aliases].some((n) => String(n ?? '').toLowerCase().includes(search)));
+        f.aliases.some((n) => String(n).toLowerCase().includes(search)) ||
+        (byLine && h.lines.some((i) => lines[i].name.toLowerCase().includes(search))));
     };
     if (filter === 'lines') {
       const found = lines.filter((l) => matches(l.id) ||
@@ -68,7 +70,7 @@ export function familyView(s, records, view, { svg, portrait, statrow, btn, labe
         ? 'No lines match this search. Retired filters by the line founder.'
         : 'No named lines yet. Win three races with one horse to found a line from its profile.');
     }
-    const found = s.horses.filter((h) => matches(h.id) &&
+    const found = s.horses.filter((h) => matches(h.id, true) &&
       (filter !== 'winners' || h.wins > 0) &&
       (filter !== 'founders' || facts.get(h.id).founder || lines.some((l) => l.id === h.id)));
     return list('index', 'Horses · ' + found.length, found, (h) => runner(h.id), 'No horses match these filters.');
@@ -94,10 +96,10 @@ export function familyView(s, records, view, { svg, portrait, statrow, btn, labe
   function horse(id) {
     const h = horses.get(id), f = facts.get(id);
     const race = records.eligible('racing', id);
-    const choices = records.choices(id);
+    const choices = records.choices(id, false);
     const pairs = choices.filter((c) => c.kind === 'family');
     const linesHere = lines.filter((l) => l.id === id || f.inherited.includes(l.index));
-    const grade = f.graded == null ? 'Unknown' : f.gradeUnknown ? '1+' : f.graded;
+    const grade = gradeLabel(f);
     const first = f.firstWin;
     const title = first?.course == null ? '' : ' · ' + (G.courses[first.course]?.title || 'Invitational');
     const entry = !G.cannotRace(s, h, G.meeting(s, 8));
@@ -128,6 +130,8 @@ export function familyView(s, records, view, { svg, portrait, statrow, btn, labe
             ${f.gradeUnknown ? '<p>Earlier graded count unknown. ' +
               (f.graded ? 'At least one graded podium recorded since upgrade.' : 'Earn a new graded podium to confirm.') + '</p>' : ''}
             <p>${entry ? 'Cup entry available this week' : 'Gold Cup · Week 24'}</p>
+            ${entry && f.gradeUnknown && !f.graded
+              ? '<p>Legacy entry rules allow this start. The display still needs a recorded graded podium.</p>' : ''}
           </div>
           ${links ? links(s, records, choices, id, list, btn) : ''}
           ${list('cup', s.journal ? 'Gold Cup results' : 'First recorded Cup win', f.cups,
@@ -147,7 +151,7 @@ export function familyView(s, records, view, { svg, portrait, statrow, btn, labe
       ${runner(l.id, 'Line founder')}
       ${statrow([['Inherited', l.carriers.length], ['Winners', l.winners.length], ['Deepest winner', l.deepest ? 'Gen ' + l.deepest : '—']])}
       ${list('carriers', 'Inherited carriers', l.carriers, (id) => `<div class="book-carrier">
-        ${runner(id)}${pathLink(id, l.id, i, 'Trace ancestry')}</div>`, 'No inherited carriers yet.')}
+        ${runner(id)}${pathLink(id, l.id, i, 'Trace ancestry<span class="book-sr"> of ' + name(id) + ' #' + id + '</span>')}</div>`, 'No inherited carriers yet.')}
     </div>`;
   }
 

@@ -32,9 +32,9 @@ export function archiveIndex(s, model) {
   const bays = s.book.archive || [];
   const owned = new Map(bays.map((e, i) => [identity(orderOf(e)), i]));
   const candidates = { family: [], racing: [] };
-  // Keep IDs only. A long ancestry path need not be retained once per pair.
+  // Resolve the shortest ancestry path only when opening a display.
   for (const h of horses.values()) {
-    for (const { kind, subjectId, founderId } of model.choices(h.id)) {
+    for (const { kind, subjectId, founderId } of model.choices(h.id, false)) {
       candidates[kind].push({ kind, subjectId, founderId });
     }
   }
@@ -90,7 +90,7 @@ export function archiveIndex(s, model) {
       const record = `class="archive-link" data-go="archive.horse.${h.id}"`;
       if (link && !frame && now) {
         const status = changed ? current : G.retired(s, now) ? 'Retired' : '';
-        return `<div><small>${role}</small><button ${record} aria-label="View record for ${escapeText(now.name)}">
+        return `<div><small>${role}</small><button ${record} title="View record for ${escapeText(now.name)}">
           ${title}<small>${result}${status ? ' · ' + status : ''}</small></button>${champion}</div>`;
       }
       return `<div>${frame ? frame(h) : ''}<small>${role}</small>${title}

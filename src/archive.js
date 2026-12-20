@@ -14,6 +14,8 @@ const safeName = (name) => typeof name === 'string' && name.length > 0 && name.l
 const totals = ({ starts, podiums, wins }) => [starts, podiums, wins].every(count) &&
   wins <= podiums && podiums <= starts;
 const validGrade = (x) => count(x.graded) && x.graded <= x.podiums;
+const yearOf = (week) => 1 + Math.floor(week / 24);
+const validYear = (row) => record(row) && count(row.spent) && count(row.earned);
 const pair = (kind, subject, founder) => horseId(subject) &&
   (kind === 'racing' ? founder === null : kind === 'family' && horseId(founder) && subject !== founder);
 const key = ({ kind, subject, founder }) => [kind, subject.id, founder?.id].join('/');
@@ -55,7 +57,10 @@ export function archiveQuote(s, slot, kind, subjectId, founderId) {
   });
   if (book.archive?.some((bay) => key(bay) === key(entry)))
     return result('This display already has a bay.', entry);
-  if (!count(book.spent + price) || !count((book.yearlies[1 + Math.floor(s.week / 24)]?.spent ?? 0) + price))
+  const year = yearOf(s.week);
+  if (!count(book.spent) || !count(book.spent + price) || !record(book.yearlies) ||
+    (Object.hasOwn(book.yearlies, year) &&
+      (!validYear(book.yearlies[year]) || !count(book.yearlies[year].spent + price))))
     return result('Invalid estate accounts.');
   return result(count(s.funds) && s.funds >= price ? '' : 'Not enough coins.', entry);
 }
@@ -68,7 +73,7 @@ function checkFacts(s, horses) {
   if (!Object.hasOwn(s.book, 'legacyRecords')) return;
   if (s.journal || !Array.isArray(legacyRecords) || !legacyRecords.length || legacyRecords.length > horses.size)
     throw Error('Invalid Legacy records');
-  const seen = new Set();
+  const seen = new Set(), races = new Map();
   for (const item of legacyRecords) {
     const h = horses.get(item?.id);
     if (!h || seen.has(h.id) || !record(item) || Object.keys(item).length <= 1)
@@ -82,11 +87,21 @@ function checkFacts(s, horses) {
         throw Error('Invalid Legacy evidence');
     }
     const { firstWinWeek, firstCupWinWeek, lineWeek, gradedWeek } = item;
-    if ((firstWinWeek != null && !h.wins) ||
-      (lineWeek != null && (!s.lines.some((l) => l.id === h.id) || h.wins < 3 || firstWinWeek >= lineWeek)) ||
-      (gradedWeek != null && (!h.podiums || !h.graded || gradedWeek % 2 !== 1)) ||
-      (firstCupWinWeek != null && (!h.wins || firstCupWinWeek % 24 !== 23 ||
-        firstWinWeek > firstCupWinWeek || gradedWeek == null || gradedWeek > firstCupWinWeek)))
+    // Only a single horse can race each week. A Cup win adds a podium
+    // to the three already required for entry, even in a Legacy career.
+    for (const week of [firstWinWeek, gradedWeek, firstCupWinWeek]) {
+      if (week == null) continue;
+      if (races.has(week) && races.get(week) !== h.id) throw Error('Overlapping Legacy races');
+      races.set(week, h.id);
+    }
+    if ((firstWinWeek != null && (!h.wins || h.wins > s.week - firstWinWeek)) ||
+      (lineWeek != null && (!s.lines.some((l) => l.id === h.id) || h.wins < 3 ||
+        (firstWinWeek != null && lineWeek - firstWinWeek < 3))) ||
+      (gradedWeek != null && (h.podiums < 2 || !h.graded || gradedWeek % 2 !== 1)) ||
+      (firstCupWinWeek != null && (!h.wins || h.podiums < 4 || firstCupWinWeek % 24 !== 23 ||
+        firstWinWeek > firstCupWinWeek || (firstWinWeek < firstCupWinWeek && h.wins < 2) ||
+        gradedWeek == null || gradedWeek > firstCupWinWeek ||
+        (gradedWeek < firstCupWinWeek && h.graded < 2))))
       throw Error('Inconsistent Legacy facts');
   }
 }
@@ -101,13 +116,23 @@ function checkPlaque(s, horses, data, week, family, previous) {
     throw Error('Invalid inscription');
   const last = previous.get(h.id);
   if (last && (data.starts - last.starts > week - last.week ||
+      data.podiums - last.podiums > data.starts - last.starts ||
+      data.wins - last.wins > data.podiums - last.podiums ||
+      data.graded - last.graded > data.podiums - last.podiums ||
       ['starts', 'wins', 'podiums', 'graded'].some(k => data[k] < last[k])))
     throw Error('Inconsistent inscriptions');
   previous.set(h.id, { ...data, week });
   const { gradeUnknown } = gradeEvidence(s, h);
+  const facts = s.book.legacyRecords?.find((r) => r.id === h.id);
+  // Results are dated before the weekly advance. An order that week
+  // necessarily predates the result, even if both have the same date.
+  if ((facts?.firstWinWeek != null && (facts.firstWinWeek < week) !== (data.wins > 0)) ||
+    (facts?.lineWeek <= week && data.wins < 3) ||
+    (facts?.gradedWeek < week && (!data.graded || data.podiums < 2)) ||
+    (facts?.firstCupWinWeek < week && (!data.wins || data.podiums < 4)))
+    throw Error('Inscription contradicts Legacy evidence');
   if (!s.journal && gradeUnknown) {
-    const when = s.book.legacyRecords?.find((r) => r.id === h.id)?.gradedWeek;
-    if (when != null && when < week ? data.graded !== 1 || !data.podiums : !family || data.graded !== null)
+    if (facts?.gradedWeek < week ? data.graded !== 1 : !family || data.graded !== null)
       throw Error('Unsupported Legacy grade');
   } else if (!validGrade(data) || data.graded > h.graded || h.graded - data.graded > h.podiums - data.podiums)
     throw Error('Invalid graded total');
@@ -126,13 +151,20 @@ function checkCommands(s, bays) {
     const [kind, index, type, id, founderId] = action;
     if (kind === 'archive') {
       const bay = bays[slot];
-      if (!bay || action.length !== 5 || index !== slot || type !== bay.kind || id !== bay.subject.id ||
+      if (!bay || bay.week !== week || action.length !== 5 || index !== slot ||
+        type !== bay.kind || id !== bay.subject.id ||
         founderId !== (bay.founder?.id ?? null) || (slot === 0 &&
           ((j.legacyFoals ?? 0) > foals || (j.legacyTrainingWeeks ?? 0) > week)))
         throw Error('Invalid archive history');
       slot++;
     }
-    if (kind === 'breed') foals++;
+    if (kind === 'breed') {
+      // Rules 1 births predate the switch to rules 3 workouts. Imported
+      // rules 1 and 2 journals get their new cutoff after validation.
+      if (j.rules >= 3 && foals < (j.legacyFoals ?? 0) && week >= (j.legacyTrainingWeeks ?? 0))
+        throw Error('Inconsistent breeding and training cutoffs');
+      foals++;
+    }
     if (kind === 'breed' || kind === 'race' || kind === 'train' || kind === 'rest') week++;
   }
   if (slot !== bays.length) throw Error('Missing archive orders');
@@ -140,6 +172,8 @@ function checkCommands(s, bays) {
 
 export function validateArchive(s, index) {
   const { horses } = index;
+  if (!record(s.book.yearlies) || !Object.values(s.book.yearlies).every(validYear))
+    throw Error('Invalid annual accounts');
   if (s.horses.some((h) => !totals(h) || (s.journal ? !validGrade(h) : h.graded != null && !count(h.graded))))
     throw Error('Invalid horse totals');
   checkFacts(s, horses);
@@ -150,12 +184,20 @@ export function validateArchive(s, index) {
   checkCommands(s, bays);
   if (!owned) return;
   const seen = new Set(), previous = new Map();
-  let week = 0;
+  let week = 0, annual = 0, spent = 0;
   for (const bay of bays) {
     if (!exact(bay, ['kind', 'week', 'subject', 'founder']) ||
       !count(bay.week) || bay.week < week || bay.week > s.week ||
       !pair(bay.kind, bay.subject?.id, bay.founder === null ? null : bay.founder?.id) ||
       seen.has(key(bay))) throw Error('Invalid archive bay');
+    // The rolling ledger may no longer contain an older purchase.
+    // Full-year and lifetime spending must still cover every order.
+    const year = yearOf(bay.week), row = s.book.yearlies[year];
+    const price = archivePrice(seen.size);
+    annual = (yearOf(week) === year ? annual : 0) + price;
+    spent += price;
+    if (!validYear(row) || row.spent < annual || s.book.spent < spent)
+      throw Error('Unfunded archive history');
     week = bay.week;
     seen.add(key(bay));
     const family = bay.kind === 'family';

@@ -6,8 +6,8 @@ import { Sounds } from './sounds.js';
 import { paths } from './icons.js';
 import { T, talents, talentIds, known } from './talents.js';
 import * as G from './career.js';
-import { familyRecords } from './family.js';
-import { familyView, escapeText, date } from './family-ui.js';
+import { familyRecords, gradeEvidence } from './family.js';
+import { familyView, escapeText, date, gradeLabel } from './family-ui.js';
 import { archiveIndex, archiveView, pricing, recordLinks } from './archive-ui.js';
 const { money, rank, mean, courses, clockTime, clamp, stats, coats, seasons, studs, silks } = G;
 const $ = (sel) => document.querySelector(sel),
@@ -133,7 +133,7 @@ function panel(key, title, sub, html, opts = {}) {
   if (!['results', 'born', 'trained'].includes(key)) toast.className = '';
   if (!page && game.contains(document.activeElement)) opener = document.activeElement;
   page = key;
-  game.inert = ['records', 'family', 'profile', 'breed', 'estate', 'archive-review'].includes(key);
+  game.inert = ['records', 'family', 'profile', 'breed', 'estate', 'archive-review', 'checking', 'confirm'].includes(key);
   const { size = '', back = 'close', foot = '', solid = false } = opts;
   overlay.innerHTML = `<div class="screen ${solid ? 'solid' : ''}" data-shade="${back}"><section role="dialog" aria-modal="true" aria-label="${title}" class="card ${size}"><header class="modalhead"><div class="grow"><div class="eyebrow gold">${sub}</div><h2>${title}</h2></div>${back ? ic(back, 'X', 'Close', 'icon close') : ''}</header><div class="body">${html}</div>${foot ? `<footer>${foot}</footer>` : ''}</section></div>`;
   if (game.inert) {
@@ -514,8 +514,9 @@ function profile() {
    ['Starts', x.starts],
    ['Wins', x.wins],
    ['Podiums', x.podiums],
-   ['Graded', x.graded],
+   ['Graded', gradeLabel(gradeEvidence(S, x))],
  ])}
+ ${S.journal ? '' : '<p class="fine">Legacy career · Totals may be estimated.</p>'}
  <div class="pad stack"><div class="between"><strong>${age(x)} · ${G.phase(S, x)}</strong>${tag(x.curve)}</div>
  <p>${ended ? 'Available as a breeding parent.' : G.left(S, x) + ' weeks until retirement' + (x.graceUntil != null ? ' (grace period)' : ' at ' + G.retirement(x)) + '. Training rate ' + Math.round(100 * G.maturity(S, x)) + '% before fatigue.'}</p>
  ${row(x.preferred + ' · ' + x.style, tag(status(x)))}<p>${advice(x)}</p></div>
@@ -1208,11 +1209,20 @@ function careerAction(k, id, n) {
       }
       // First launch has no previous career to replace.
     case 'new':
-    case 'imported':
-      S = k === 'imported' ? confirmData : G.newSave(foundingMare.id, foundingStallion.id);
+    case 'imported': {
+      const next = k === 'imported' ? confirmData : G.newSave(foundingMare.id, foundingStallion.id);
+      // A failed replacement must leave both the current game and its save intact.
+      // First launch can still play and export when storage is unavailable.
+      const replacing = !!S;
+      if (replacing) {
+        G.awardMilestones(next);
+        if (!G.store(next, S))
+          return pop('Could not replace the local save. Check storage and other tabs. Your career is unchanged.', 'CircleAlert', 6000);
+      }
+      S = next;
+      if (!replacing) save();
       selectedCourse = S.selected;
       dam = sire = confirmData = null;
-      save();
       world.hid = null;
       world.quality = S.options.quality;
       world.res();
@@ -1220,6 +1230,7 @@ function careerAction(k, id, n) {
       home();
       migration();
       break;
+    }
     default:
       return false;
   }
@@ -1230,7 +1241,10 @@ $('#import').addEventListener('change', async (e) => {
   e.target.value = '';
   try {
     if (file.size > maxSaveBytes) return pop('Save exceeds 16 MiB.', 'CircleAlert');
-    const imported = JSON.parse(await file.text());
+    const source = pageEl();
+    const contents = await file.text();
+    if (!source?.isConnected) return;
+    const imported = JSON.parse(contents);
     if (imported?.version === 5) {
       const result = await checkCareer(imported);
       if (!result) return;
@@ -1318,27 +1332,29 @@ function raceList(i, when = S.week) {
           : c.grade === 'Open'
             ? 'Open every week. Any finish earns drills.'
             : 'Scheduled fixture · Free entry.';
-  const action = G.resting(S)
-    ? btn('rescue', 'Claim free runner', 'Sprout', 'primary')
+  const resting = G.resting(S), rescueBlock = resting ? G.allocationStop(S) : '';
+  const action = resting
+    ? btn('rescue', 'Claim free runner', 'Sprout', 'primary', !!rescueBlock)
     : now
       ? btn('entry', 'Enter race', 'Flag', 'primary', !!block)
       : btn('waitweek', 'Rest ' + delay + ' wk', 'Moon', 'primary', G.retired(S, x, weekView));
   panel(
     'courses',
     'Race calendar',
-    x.name + ' • ' + x.podiums + (x.podiums === 1 ? ' podium • ' : ' podiums • ') + x.graded + ' graded',
+    x.name + ' • ' + x.podiums + (x.podiums === 1 ? ' podium • ' : ' podiums • ') +
+      gradeLabel(gradeEvidence(S, x)) + ' graded' + (S.journal ? '' : ' · Legacy estimate'),
     calendar +
       `<div class="raceentry">
  <div class="stack">${list}${seriesInfo}</div><div class="entryside">
  <div class="between"><div><h3>${c.title}</h3><small>${c.venue} · ${c.distance} m · ${c.going}</small></div>${tag(c.grade)}</div>${map(c)}
  ${row(`<span class="row gold">Winner ${coin(c.purse)}</span>`, tag('Field ' + c.level + ' OVR'))}
  <div class="between"><b>${mean(x)} OVR · ${x.preferred}</b><small>${x.energy}% energy · ${x.fatigue}% fatigue</small></div>
- <p class="${block ? 'warning' : ''}">${block || rule} ${!now ? 'Preview only.' : !block && x.fatigue >= 50 ? 'Fatigue reduces race pace.' : ''}</p>
+ <p class="${block ? 'warning' : ''}">${rescueBlock || block || rule} ${!now ? 'Preview only.' : !block && x.fatigue >= 50 ? 'Fatigue reduces race pace.' : ''}</p>
  </div></div>`,
     {
       size: 'large racecard',
       foot:
-        `<small class="grow wideonly">${G.resting(S) ? 'No active runners. A free mare is available.' : now ? (G.hired(S, 2) ? 'Finish · +2 drills, −27 energy, +20 fatigue' : 'Finish · +2 drills, −35 energy, +25 fatigue') : delay + (delay === 1 ? ' week' : ' weeks') + ' ahead · Rest skips intervening events.'}</small>` +
+        `<small class="grow wideonly">${resting ? (rescueBlock || 'No active runners. A free mare is available.') : now ? (G.hired(S, 2) ? 'Finish · +2 drills, −27 energy, +20 fatigue' : 'Finish · +2 drills, −35 energy, +25 fatigue') : delay + (delay === 1 ? ' week' : ' weeks') + ' ahead · Rest skips intervening events.'}</small>` +
         btn('close', 'Stable', 'ChevronLeft') +
         action,
     },
@@ -2360,7 +2376,8 @@ function lotDetail(id) {
   if (!l || l.id !== id || l.sold) return estate();
   const x = l.x,
     limit = Math.min(l.top, l.reserve + l.step * Math.floor((S.funds - l.reserve) / l.step));
-  const locked = limit < l.reserve || S.horses.filter((a) => !G.retired(S, a)).length >= 200;
+  const stop = G.allocationStop(S);
+  const locked = !!stop || limit < l.reserve || S.horses.filter((a) => !G.retired(S, a)).length >= 200;
   panel(
     'market',
     x.name,
@@ -2368,11 +2385,11 @@ function lotDetail(id) {
     `<div class="split"><div class="stack"><div class="row"><div class="saleportrait">${portrait(x)}</div><div><strong>${coats[x.color][0]} ${x.sex.toLowerCase()}</strong><p>${x.style} · ${x.preferred} · Age 2</p></div></div>
  ${statrow(labels.map((n, i) => [n, x[stats[i]]]))}
  <div class="pad stack"><b class="row gold">${svg('ScrollText', 18)} Inspection report</b>
- ${l.scouted ? `<p>${x.curve} development · ${x.limit} total potential<br>${coatGene(x)}</p>${stats.map((k, i) => `<div class="ceiling"><span>${labels[i]}</span><div><i style="width:${x.caps[i]}%"></i><b style="width:${x[k]}%"></b></div><strong>${x[k]} / ${x.caps[i]}</strong></div>`).join('')}<p><b>${talents[x.ability][0]}</b> · ${talents[x.ability][1]}</p>` : `<p>Reveal inherited talent, coat genes, development curve and exact ceilings before bidding. The inspection fee is nonrefundable.</p>${btn('inspectlot.' + id, 'Inspect ' + coin(350), 'Eye', '', S.funds < 350)}`}
+ ${l.scouted ? `<p>${x.curve} development · ${x.limit} total potential<br>${coatGene(x)}</p>${stats.map((k, i) => `<div class="ceiling"><span>${labels[i]}</span><div><i style="width:${x.caps[i]}%"></i><b style="width:${x[k]}%"></b></div><strong>${x[k]} / ${x.caps[i]}</strong></div>`).join('')}<p><b>${talents[x.ability][0]}</b> · ${talents[x.ability][1]}</p>` : `<p>Reveal inherited talent, coat genes, development curve and exact ceilings before bidding. The inspection fee is nonrefundable.</p>${btn('inspectlot.' + id, 'Inspect ' + coin(350), 'Eye', '', !!stop || S.funds < 350)}`}
  </div></div><div class="stack lotbid">
  <h3>Set your maximum</h3><p>One rival has submitted a sealed bid. Ties go to the rival. Win for one increment above their bid, or the reserve if higher. A losing bid costs nothing.</p>
  ${row('Reserve', tag(coin(l.reserve)))}${row('Increment', tag(coin(l.step)))}
- ${locked ? `<p class="warning">${limit < l.reserve ? 'You need ' + money(l.reserve - S.funds) + ' more coins to bid.' : 'All racing stalls are full.'}</p>` : `<label for="bidlimit">Maximum bid</label><div class="between bidset">${ic('lessbid', 'Minus', 'Decrease bid')}<b id="offer">${coin(l.reserve)}</b>${ic('morebid', 'Plus', 'Increase bid')}</div><input id="bidlimit" type="range" min="${l.reserve}" max="${limit}" step="${l.step}" value="${l.reserve}"><p class="fine" id="remainder">At least ${money(S.funds - l.reserve)} coins left after purchase.</p>`}
+ ${locked ? `<p class="warning">${stop || (limit < l.reserve ? 'You need ' + money(l.reserve - S.funds) + ' more coins to bid.' : 'All racing stalls are full.')}</p>` : `<label for="bidlimit">Maximum bid</label><div class="between bidset">${ic('lessbid', 'Minus', 'Decrease bid')}<b id="offer">${coin(l.reserve)}</b>${ic('morebid', 'Plus', 'Increase bid')}</div><input id="bidlimit" type="range" min="${l.reserve}" max="${limit}" step="${l.step}" value="${l.reserve}"><p class="fine" id="remainder">At least ${money(S.funds - l.reserve)} coins left after purchase.</p>`}
  </div></div>`,
     {
       size: 'wide',

@@ -80,6 +80,9 @@ test('Every event finishes, and a fixed seed repeats exactly', () => {
 });
 
 function addPearlMist(s) {
+  // The three-horse founding roster predates the two-founder journal.
+  s.version = 4;
+  delete s.journal;
   const pearl = G.foundingStock().find((h) => h.id === 3);
   s.horses.push(pearl);
   return pearl;

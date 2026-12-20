@@ -172,3 +172,72 @@ test('A 5,000-horse pedigree is iterative. Broken links, collisions, unsafe curs
     assert.throws(() => validateFamily(copy));
   }
 });
+
+test('Breeding, purchases and rescues leave room for a reloadable roster and safe ID cursor', () => {
+  const reload = (s) => G.validated(JSON.parse(JSON.stringify(s)));
+  for (const limit of ['roster', 'cursor']) {
+    const s = fixture('legacy4');
+    G.post(s, 20000, 'Budget');
+    if (limit === 'roster') {
+      while (s.horses.length < 4999)
+        s.horses.push({ ...s.horses[0], id: ++s.lastId, born: -300 });
+    } else s.lastId = Number.MAX_SAFE_INTEGER - 2;
+    const [dam, sire] = s.horses;
+    assert.ok(G.breed(s, dam, sire, 'Last foal', () => 0.4));
+    const full = reload(s);
+    const [a, b] = full.horses;
+    const lot = G.lot(full, 0);
+    const before = JSON.stringify(full);
+    assert.ok(G.breedingStop(full, a, b));
+    assert.equal(G.breed(full, a, b, 'Extra', () => assert.fail('Unexpected roll')), null);
+    assert.equal(G.bid(full, lot.id, lot.top), null);
+    assert.equal(JSON.stringify(full), before);
+
+    // A historical losing bid creates no horse and must still replay.
+    assert.ok(lot.reserve <= lot.rival);
+    assert.equal(G.bid(full, lot.id, lot.reserve).won, false);
+    assert.equal(full.funds, s.funds);
+    full.week = 300;
+    assert.ok(G.resting(full));
+    const retired = JSON.stringify(full);
+    assert.equal(G.rescue(full), undefined);
+    assert.equal(JSON.stringify(full), retired);
+    assert.equal(JSON.stringify(reload(full)), retired);
+  }
+});
+
+test('Ambiguous old origins stay unknown and journalled identities require consistent provenance', () => {
+  const legacy = fixture('legacy4');
+  legacy.horses[0].ancestors.push(2);
+  legacy.horses[1].available = 3;
+  assert.deepEqual([...familyRecords(G.validated(legacy)).founders], [3]);
+  for (const edit of [
+    (s) => s.journal.origins.pop(),
+    (s) => s.journal.origins[0].source = 'rescue',
+    (s) => s.journal.origins[2].source = 'founder',
+    (s) => s.journal.origins[2].generation++,
+    (s) => s.journal.origins[2].sex = 'Other',
+    (s) => {
+      const row = s.journal.origins.find((o) => o.lines.length);
+      row.lines.push(row.lines[0]);
+    },
+  ]) {
+    const s = fixture('breeder');
+    edit(s);
+    assert.throws(() => G.validated(s), edit.toString());
+  }
+});
+
+test('A line name finds its founder and inherited carriers in horse filters', () => {
+  const s = fixture('breeder'), model = familyRecords(s);
+  const helpers = { svg: () => '', portrait: () => '', btn: (_, text) => text, labels: G.stats };
+  const render = filter => familyView(s, model,
+    { key: 'index', pages: {}, filter, query: ' LINE 31 ' }, helpers).results();
+  for (const filter of ['all', 'founders', 'winners', 'lines']) {
+    const actual = [...render(filter).matchAll(/data-go="family\.(?:horse|line)\.(\d+)"/g)].map(m => +m[1]);
+    const expected = s.horses.filter(h => h.lines.includes(0) &&
+      (filter !== 'founders' || s.lines.some(l => l.id === h.id)) &&
+      (filter !== 'winners' || h.wins)).map(h => h.id);
+    assert.deepEqual(actual, filter === 'lines' ? [0] : expected);
+  }
+});

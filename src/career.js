@@ -4,6 +4,7 @@ import { ARCHIVE_RULES, archiveQuote, validateArchive } from './archive.js';
 export { talents, ARCHIVE_RULES, archiveQuote };
 export { archivePrice } from './archive.js';
 export const maxSaveBytes = 16 * 1024 * 1024;
+const maxHorses = 5000;
 
 export const stats = ['speed', 'stamina', 'power', 'handling'];
 export const coats = [
@@ -350,7 +351,7 @@ export function validated(x) {
     !x ||
     ![1, 2, 3, 4, 5].includes(x.version) ||
     !Array.isArray(x.horses) ||
-    x.horses.length > 5000 ||
+    x.horses.length > maxHorses ||
     !x.horses.some((h) => h.id === x.active) ||
     !courses[x.selected]
   )
@@ -527,27 +528,42 @@ export function validated(x) {
 }
 export const titleCase = (x) => x[0].toUpperCase() + x.slice(1);
 
+// Remember the actual storage bytes, including pre-normalization saves.
+// A staged replacement must compare against its predecessor, not its own JSON.
+const stored = new WeakMap();
 export function load() {
   try {
+    const current = localStorage.getItem(KEY);
     const saved =
-      localStorage.getItem(KEY) ||
+      current ||
       localStorage.getItem('heirloom.downs.career.4') ||
       localStorage.getItem('heirloom.downs.career.3') ||
       localStorage.getItem('heirloom.downs.career.2') ||
       localStorage.getItem(oldKey);
-    if (saved) return validated(JSON.parse(saved));
+    if (saved) {
+      const career = validated(JSON.parse(saved));
+      stored.set(career, current);
+      return career;
+    }
   } catch {
     // Leave the previous save untouched until a new career is confirmed.
   }
   return null;
 }
-export function store(career) {
+function writeSave(career, previous) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(career));
-    return true;
+    const json = JSON.stringify(career);
+    if (stored.has(previous) && stored.get(previous) !== localStorage.getItem(KEY))
+      return 'The saved career changed in another tab. Reload before saving.';
+    localStorage.setItem(KEY, json);
+    stored.set(career, json);
+    return '';
   } catch {
-    return false;
+    return 'Local storage unavailable.';
   }
+}
+export function store(career, previous = career) {
+  return !writeSave(career, previous);
 }
 export const validName = (name) => typeof name === 'string' && /^[a-zA-Z0-9 '-]{1,18}$/.test(name);
 export function rename(s, h, name) {
@@ -636,8 +652,16 @@ export function rest(s, h) {
   record(s, 'rest', h.id);
   return advance(s, h);
 }
+// Every acquisition must leave a reloadable roster and another safe cursor.
+// Retired horses still count toward the save limit, separate from racing stalls.
+export function allocationStop(s) {
+  if (s.horses.length >= maxHorses) return 'This career has reached the 5,000 horse limit.';
+  if (!Number.isSafeInteger(s.lastId) || s.lastId < 27 || !Number.isSafeInteger(s.lastId + 2) ||
+    s.horses.some((h) => h.id > s.lastId)) return 'No safe horse ID is available.';
+  return '';
+}
 export function rescue(s) {
-  if (!resting(s)) return;
+  if (!resting(s) || allocationStop(s)) return;
   const id = ++s.lastId;
   const x = initialize(horse(id, 'Haven ' + id, 'Mare', 3, 'Stalker', 'Turf', [69, 69, 66, 69], 1, 10));
   x.born = s.week - 48;
@@ -839,6 +863,8 @@ export function breedingStop(s, a, b, plan = 0) {
     b.available > s.week
   )
     return 'Choose mature parents.';
+  const blocked = allocationStop(s);
+  if (blocked) return blocked;
   if (pairing(a, b).close) return 'Parent, descendant and sibling pairings are blocked.';
   if (a.energy < 25) return 'The mare needs 25 energy. Rest her before breeding.';
   if (needsRest(a) || needsRest(b)) return 'One parent needs rest before breeding.';
@@ -1480,7 +1506,7 @@ export function bid(s, id, maximum) {
   const won = maximum > l.rival,
     price = won ? Math.max(l.reserve, l.rival + l.step) : Math.min(l.rival, maximum + l.step);
   if (won) {
-    if (!post(s, -price, 'Purchase · ' + l.x.name)) return null;
+    if (allocationStop(s) || !post(s, -price, 'Purchase · ' + l.x.name)) return null;
     const x = l.x;
     x.id = ++s.lastId;
     x.born = s.week - 48;
@@ -1617,7 +1643,8 @@ export function persistArchive(s, quote) {
     if (new TextEncoder().encode(json).length > maxSaveBytes)
       return failed('The new save would exceed 16 MiB. No coins were spent.');
     const career = validated(JSON.parse(json));
-    if (!store(career)) return failed('Local storage unavailable. No coins were spent.');
+    const problem = writeSave(career, s);
+    if (problem) return failed(problem + ' No coins were spent.');
     superseded.add(s);
     return { ok: true, career, earned };
   } catch {

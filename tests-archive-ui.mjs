@@ -62,3 +62,33 @@ test('Archive portraits use live horse IDs, keeping the original plaque and sepa
   assert.deepEqual(next.ids, [31]);
   assert.match(next.html, /Additional bay · 5,000/);
 });
+
+test('Archive listings match traced eligibility without revisiting each pedigree', () => {
+  for (const key of ['founders', 'graded', 'breeder', 'legacy4']) {
+    const s = load(key);
+    if (!s.journal) {
+      const child = G.breed(s, s.horses[0], G.studs[0], 'Heir', () => 0.4);
+      s.week = child.available;
+      G.settle(s, child, G.meeting(s, 0), 1, 52);
+    }
+    const model = familyRecords(s);
+    const expected = { family: [], racing: [] };
+    for (const h of s.horses) {
+      for (const { kind, subjectId, founderId } of model.choices(h.id))
+        expected[kind].push({ kind, subjectId, founderId });
+    }
+    for (const h of s.horses)
+      Object.defineProperty(h, 'parents', { get: () => assert.fail('Repeated pedigree traversal') });
+    assert.deepEqual(archiveIndex(s, model).candidates, expected);
+  }
+});
+
+test('The gallery record link exposes the original inscription, results and new name to assistive software', () => {
+  const s = load('graded');
+  assert.ok(G.archive(s, 0, 'family', 31, 1));
+  assert.ok(G.rename(s, s.horses[2], 'New Name'));
+  const html = archiveIndex(s, familyRecords(s)).caption(s.book.archive[0], true);
+  const link = html.match(/<button [^>]*data-go="archive\.horse\.31"[^>]*>[\s\S]*?<\/button>/)[0];
+  assert.doesNotMatch(link, /aria-label=/);
+  assert.match(link, /Heir 31[\s\S]*wins? \/ \d+ starts?[\s\S]*Now New Name/);
+});
