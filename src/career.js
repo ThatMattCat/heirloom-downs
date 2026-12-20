@@ -553,7 +553,10 @@ export function load() {
 function writeSave(career, previous) {
   try {
     const json = JSON.stringify(career);
-    if (stored.has(previous) && stored.get(previous) !== localStorage.getItem(KEY))
+    // Before the first successful load or write, the only safe target is an
+    // empty slot. Another tab may have saved while this one chose founders.
+    const expected = stored.get(previous) ?? null;
+    if (expected !== localStorage.getItem(KEY))
       return 'The saved career changed in another tab. Reload before saving.';
     localStorage.setItem(KEY, json);
     stored.set(career, json);

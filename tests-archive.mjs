@@ -110,8 +110,10 @@ test('Storage failure, oversized UTF-8, validation errors and retries stage one 
     if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
     else delete globalThis.localStorage;
   });
-  let writes = 0, fail = true, saved = 'previous';
+  const original = JSON.stringify(ready(22000));
+  let writes = 0, fail = true, saved = original;
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: key => key === G.KEY ? saved : null,
     setItem(key, data) {
       writes++;
       if (fail) throw Error('quota');
@@ -119,7 +121,7 @@ test('Storage failure, oversized UTF-8, validation errors and retries stage one 
       saved = data;
     },
   } });
-  const s = ready(22000), order = [0, 'family', 31, 1];
+  const s = G.load(), order = [0, 'family', 31, 1];
   const quote = G.archiveQuote(s, ...order);
   assert.ok(quote.ok);
   assert.equal(G.persistArchive(structuredClone(s), quote).ok, false);
@@ -140,7 +142,7 @@ test('Storage failure, oversized UTF-8, validation errors and retries stage one 
   const before = structuredClone(s);
   assert.equal(G.persistArchive(s, review).ok, false);
   assert.equal(writes, 1);
-  assert.equal(saved, 'previous');
+  assert.equal(saved, original);
   assert.deepEqual(s, before);
   fail = false;
   const done = G.persistArchive(s, review);
@@ -471,5 +473,42 @@ test('A stale tab cannot erase a newer order through a second confirmation, ordi
   assert.ok(G.store(current));
   assert.ok(G.persistArchive(current, G.archiveQuote(current, 1, 'racing', 31, null)).ok);
   assert.equal(G.load().book.archive.length, 2);
+  assert.equal(writes, 3);
+});
+
+test('An empty or unsaved tab cannot replace a career saved later in another tab', (t) => {
+  const prior = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  t.after(() => {
+    if (prior) Object.defineProperty(globalThis, 'localStorage', prior);
+    else delete globalThis.localStorage;
+  });
+  let bytes = null, writes = 0, full = true;
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: key => key === G.KEY ? bytes : null,
+    setItem(key, json) {
+      assert.equal(key, G.KEY);
+      if (full) throw Error('quota');
+      bytes = json;
+      writes++;
+    },
+  } });
+  assert.equal(G.load(), null);
+  const unsaved = reload(fixture('graded'));
+  const quote = G.archiveQuote(unsaved, 0, 'family', 31, 1);
+  assert.ok(quote.ok);
+  assert.equal(G.store(unsaved), false);
+  full = false;
+  const other = reload(fixture('graded'));
+  assert.ok(G.store(other));
+  const placed = G.persistArchive(other, G.archiveQuote(other, 0, 'family', 31, 2));
+  assert.ok(placed.ok);
+  const committed = bytes;
+  assert.equal(G.store(G.newSave()), false);
+  assert.equal(G.store(unsaved), false);
+  assert.equal(G.store(G.newSave(), unsaved), false);
+  assert.match(G.persistArchive(unsaved, quote).reason, /another tab/);
+  assert.equal(bytes, committed);
+  assert.equal(writes, 2);
+  assert.ok(G.store(G.newSave(), G.load()));
   assert.equal(writes, 3);
 });
