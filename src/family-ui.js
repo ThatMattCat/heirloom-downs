@@ -1,4 +1,5 @@
 import * as G from './career.js';
+import { familyRecords } from './family.js';
 
 // Only generated action names and numeric IDs go in data-go. Treat all labels as text.
 export const escapeText = (value) => String(value).replaceAll('&', '&amp;')
@@ -8,6 +9,16 @@ const origin = {
   founder: 'Estate founder', auction: 'Auction purchase', foal: 'Homebred',
   rescue: 'Rescue', unknown: 'Origin unknown',
 };
+
+// The profile has no open book. Read the validated registration directly
+// without walking the action history. Older saves need the book's provenance rules.
+export function profileOrigin(s, id) {
+  const source = s.journal
+    ? s.journal.origins.find(o => o.id === id)?.source
+    : familyRecords(s).facts.get(id)?.source;
+  return origin[source] ?? origin.unknown;
+}
+
 const section = (text) => `<h4 class="cap gold">${text}</h4>`;
 export const suffix = (count, noun) => escapeText(count) + ' ' + noun + (count === 1 ? '' : 's');
 export const gradeLabel = ({ graded, gradeUnknown }) => graded == null ? 'Unknown' : gradeUnknown ? '1+' : graded;

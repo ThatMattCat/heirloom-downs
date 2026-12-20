@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import * as G from './src/career.js';
 import { verifyCareer } from './src/verification.js';
 import { familyRecords, validateFamily, eligibility } from './src/family.js';
-import { familyView } from './src/family-ui.js';
+import { familyView, profileOrigin } from './src/family-ui.js';
 import { matrix } from './tools/economy/matrix.mjs';
 
 const raw = name => readFileSync(new URL('./tools/fixtures/family/' + name + '.json', import.meta.url));
@@ -55,6 +55,29 @@ test('Founders use provenance, never a name, generation or roster position', () 
   assert.equal(facts.get(31).source, 'auction');
   assert.equal(facts.get(rescued.id).source, 'rescue');
   assert.equal(founders.size, 2);
+});
+
+test('Profiles distinguish estate founders, purchases, rescues and uncertain Legacy stock', () => {
+  const s = G.newSave(4, 12, 177);
+  s.funds = 50000;
+  const lot = G.lot(s, 1);
+  assert.ok(G.bid(s, lot.id, lot.top).won);
+  s.week = 300;
+  const rescued = G.rescue(s);
+  assert.ok(rescued);
+  const before = structuredClone(s);
+  assert.equal(profileOrigin(s, 4), 'Estate founder');
+  assert.equal(profileOrigin(s, 31), 'Auction purchase');
+  assert.equal(profileOrigin(s, rescued.id), 'Rescue');
+  assert.deepEqual(s, before);
+
+  const legacy = { ...structuredClone(s), version: 4 };
+  delete legacy.journal;
+  const old = G.validated(legacy);
+  assert.equal(profileOrigin(old, 4), 'Origin unknown');
+  assert.equal(profileOrigin(old, 31), 'Auction purchase');
+  assert.equal(profileOrigin(old, rescued.id), 'Origin unknown');
+  assert.equal(profileOrigin(fixture('legacy4'), 1), 'Estate founder');
 });
 
 test('Inherited lines require an uninterrupted chain, with one row per carrier and dam-first shortest paths', () => {

@@ -7,7 +7,7 @@ import { paths } from './icons.js';
 import { T, talents, talentIds, known } from './talents.js';
 import * as G from './career.js';
 import { familyRecords, gradeEvidence } from './family.js';
-import { familyView, escapeText, date, gradeLabel } from './family-ui.js';
+import { familyView, escapeText, date, gradeLabel, profileOrigin } from './family-ui.js';
 import { archiveIndex, archiveView, pricing, recordLinks } from './archive-ui.js';
 const { money, rank, mean, courses, clockTime, clamp, stats, coats, seasons, studs, silks } = G;
 const $ = (sel) => document.querySelector(sel),
@@ -527,7 +527,7 @@ function profile() {
  <p class="fine">${G.spare(x)} points left across all four skills. Each skill also has its own ceiling.</p>
  <p class="fine">${developmentPercent(G.development(S, x).progress)} developed · Full breeding contribution at ${breedingTarget}.${x.parentBonus ? ' Parent training added +' + x.parentBonus + ' at birth.' : ''}</p></div>
  <div class="notes">${talentNotes(x)}
- ${info('GitFork', x.parents.length ? x.parents.map((id) => find(id).name).join(' × ') : 'Foundation horse', coatGene(x) + (x.mutation ? ' · ' + x.mutation : ''))}
+ ${info('GitFork', x.parents.length ? x.parents.map((id) => find(id).name).join(' × ') : profileOrigin(S, x.id), coatGene(x) + (x.mutation ? ' · ' + x.mutation : ''))}
  ${info('Trophy', x.crowns + (x.crowns === 1 ? ' Triple Crown' : ' Triple Crowns'), money(x.prizes) + ' career earnings')}</div></div></div>`,
     {
       size: 'wide',
@@ -687,7 +687,7 @@ function train() {
     rate = G.finishingRate(S, x),
     percent = Math.round(100 * rate) + '%';
   const lateTraining = G.isFounder(x)
-    ? `After ${breedingTarget} development, this founder earns ${percent} of normal training gains.`
+    ? `After ${breedingTarget} development, this horse earns ${percent} of normal training gains.`
     : `Final ${G.finalPoints} points · ${percent} of normal gains. Each inherited bloodline adds 8 percentage points.`;
   const block =
     G.stop(S, x) ||
