@@ -3782,7 +3782,6 @@ kbd {
   display: flex;
   align-items: center;
   gap: 8px;
-  white-space: nowrap;
   font-size: 13px;
   height: 50px;
 }
